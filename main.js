@@ -74,6 +74,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (e.data.type === 'NAVIGATE') window.navigateTo(e.data.page);
     else if (e.data.type === 'OPEN_STACK') openDeck();
   });
+
   // Make the logo navigate back to home
   const logoWrap = document.querySelector('.logo-wrap');
   if (logoWrap) {
@@ -97,12 +98,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (sunIcon) sunIcon.style.display = isLight ? 'none' : 'block';
     if (moonIcon) moonIcon.style.display = isLight ? 'block' : 'none';
-
-    if (themeToggleBtn) {
-      themeToggleBtn.style.background = isLight ? '#FFFFFF' : '#280E48';
-      themeToggleBtn.style.borderColor = isLight ? '#1D0A35' : '#D8B4E2';
-      themeToggleBtn.style.color = isLight ? '#1D0A35' : '#D8B4E2';
-    }
 
     document.querySelectorAll('.card-frame').forEach(frame => {
       try {
@@ -198,7 +193,6 @@ document.addEventListener('DOMContentLoaded', () => {
         const row = document.createElement('div');
         row.className = 'cart-item-row';
         
-        // This formats the individual item price with commas and 2 decimal places
         const formattedPrice = (item.price * item.quantity).toLocaleString('en-NG', {
           minimumFractionDigits: 2, 
           maximumFractionDigits: 2
@@ -221,7 +215,6 @@ document.addEventListener('DOMContentLoaded', () => {
         cartItemsContainer.appendChild(row);
       });
 
-      // Event Listeners for + / - / Delete
       document.querySelectorAll('.minus-btn').forEach(btn => {
         btn.addEventListener('click', (e) => {
           const idx = e.target.getAttribute('data-index');
@@ -254,7 +247,6 @@ document.addEventListener('DOMContentLoaded', () => {
       });
     }
     
-    // This formats the grand total at the bottom of the cart
     if (cartTotalPrice) {
       cartTotalPrice.textContent = `₦${totalValue.toLocaleString('en-NG', {
         minimumFractionDigits: 2, 
@@ -329,7 +321,6 @@ document.addEventListener('DOMContentLoaded', () => {
 // ==========================================
 // GLOBAL SEARCH OVERLAY LOGIC
 // ==========================================
-
 const searchIndex = [
   { type: 'product', id: "hydrating-barrier-cream", category: "Skincare", name: "Hydrating Barrier Cream", desc: "Moisturizes and calms dry, sensitive skin.", price: 4600 },
   { type: 'product', id: "daily-vitamin-c-zinc", category: "Immunity", name: "Daily Vitamin C & Zinc", desc: "High absorption everyday immunity support.", price: 18000 },
@@ -346,36 +337,30 @@ const searchOverlay = document.getElementById('search-overlay');
 const searchResultsContainer = document.getElementById('search-results-container');
 const closeSearchBtn = document.getElementById('close-search-btn');
 
-// --- UPDATED: Universal cleanup function ---
 function closeSearchUI() {
-  // 1. Hide the search results overlay
-  searchOverlay.style.display = 'none';
+  if (searchOverlay) searchOverlay.style.display = 'none';
   
-  // 2. Clear and collapse desktop search
   if (desktopSearchInput) {
     desktopSearchInput.value = '';
-    desktopSearchInput.blur(); // Drops focus
-    
-    // Finds the parent containers and removes the classes that keep them expanded
+    desktopSearchInput.blur();
     const desktopWrap = desktopSearchInput.closest('.header-search-wrap');
     const desktopBox = desktopSearchInput.closest('.header-search-box');
     if (desktopWrap) desktopWrap.classList.remove('active', 'show', 'open', 'is-open');
     if (desktopBox) desktopBox.classList.remove('active', 'show', 'open', 'is-open');
   }
   
-  // 3. Clear and collapse mobile search
   if (mobileSearchInput) {
     mobileSearchInput.value = '';
-    mobileSearchInput.blur(); // Forces the mobile keyboard to close
+    mobileSearchInput.blur();
   }
   
   const mobilePanel = document.getElementById('mobile-search-panel');
   if (mobilePanel) {
-    // Added 'is-open' here to perfectly match your toggle logic!
     mobilePanel.classList.remove('show', 'active', 'open', 'is-open'); 
     mobilePanel.style.display = ''; 
   }
 }
+
 function handleLiveSearch(query) {
   const q = query.toLowerCase().trim();
   
@@ -393,7 +378,6 @@ function handleLiveSearch(query) {
   if (results.length > 0) {
     searchResultsContainer.innerHTML = results.map(item => {
       if (item.type === 'product') {
-        // Product Row: Passes the item name into navFromSearch
         return `
           <div class="search-result-item" style="cursor: pointer;" onclick="navFromSearch('apothecary', '${item.name}')">
             <div class="search-result-info">
@@ -447,24 +431,17 @@ window.addFromSearch = function(id, name, price, btnEl) {
   setTimeout(() => closeSearchUI(), 800);
 };
 
-// --- NEW: Added optional itemName parameter ---
 window.navFromSearch = function(targetPage, itemName = null) {
-  const cards = document.querySelectorAll('.page-card');
-  cards.forEach(card => card.classList.remove('is-selected'));
-  
-  const targetCard = document.querySelector(`.page-card[data-page="${targetPage}"]`);
-  if (targetCard) {
-    targetCard.classList.add('is-selected');
-    
-    // If a specific product was clicked, tell the iframe to scroll to it
-    if (itemName) {
-      const iframe = targetCard.querySelector('.card-frame');
-      setTimeout(() => {
-        if (iframe && iframe.contentWindow) {
-          iframe.contentWindow.postMessage({ type: 'SCROLL_TO_ITEM', itemName: itemName }, '*');
-        }
-      }, 300); // 300ms delay allows the card transition to reveal before scrolling
-    }
+  if (window.navigateTo) window.navigateTo(targetPage);
+
+  if (itemName) {
+    const targetCard = document.querySelector(`.page-card[data-page="${targetPage}"]`);
+    const iframe = targetCard ? targetCard.querySelector('.card-frame') : null;
+    setTimeout(() => {
+      if (iframe && iframe.contentWindow) {
+        iframe.contentWindow.postMessage({ type: 'SCROLL_TO_ITEM', itemName: itemName }, '*');
+      }
+    }, 300);
   }
   
   closeSearchUI();
@@ -475,7 +452,6 @@ if (mobileSearchInput) mobileSearchInput.addEventListener('input', (e) => handle
 if (closeSearchBtn) closeSearchBtn.addEventListener('click', closeSearchUI);
 
 document.addEventListener('click', (e) => {
-  // Now explicitly ignores clicks on the mobile toggle button too!
   if (!e.target.closest('#search-overlay') && 
       !e.target.closest('.header-search-wrap') && 
       !e.target.closest('.mobile-search-panel') && 
@@ -484,9 +460,187 @@ document.addEventListener('click', (e) => {
   }
 });
 
-// Listens for click events inside the iframes to close the search UI
 window.addEventListener('message', (e) => {
   if (e.data && e.data.type === 'CLOSE_SEARCH') {
     closeSearchUI();
+  }
+});
+
+// --- APPLE WALLET STACK SCROLL LOGIC ---
+const deckStage = document.querySelector('.deck-stage');
+let isDragging = false;
+let startY = 0;
+let currentYOffset = 0;
+let savedYOffset = 0;
+
+if (deckStage) {
+  deckStage.addEventListener('touchstart', (e) => {
+    if (!deckStage.classList.contains('deck-active')) return;
+    isDragging = true;
+    startY = e.touches[0].clientY;
+  }, { passive: true });
+
+  deckStage.addEventListener('touchmove', (e) => {
+    if (!isDragging || !deckStage.classList.contains('deck-active')) return;
+    const currentY = e.touches[0].clientY;
+    const distance = currentY - startY;
+    currentYOffset = savedYOffset + distance;
+    if (currentYOffset > 0) currentYOffset = 0;
+    if (currentYOffset < -300) currentYOffset = -300;
+    
+    const cards = document.querySelectorAll('.deck-stage.deck-active .page-card');
+    cards.forEach(card => {
+      card.style.marginTop = `${currentYOffset}px`;
+    });
+  }, { passive: true });
+
+  deckStage.addEventListener('touchend', () => {
+    if (!isDragging) return;
+    isDragging = false;
+    savedYOffset = currentYOffset;
+  });
+
+  const menuToggleBtn = document.querySelector('.btn-icon-toggle');
+  if (menuToggleBtn) {
+    menuToggleBtn.addEventListener('click', () => {
+      if (!deckStage.classList.contains('deck-active')) {
+        savedYOffset = 0;
+        currentYOffset = 0;
+        document.querySelectorAll('.page-card').forEach(card => {
+          card.style.marginTop = '0px';
+        });
+      }
+    });
+  }
+}
+
+// ==========================================
+// MINIMAL 3-BUTTON DOCK & UNIFIED REMEDY POP-UP
+// ==========================================
+document.addEventListener('DOMContentLoaded', () => {
+  const quickDock = document.getElementById('quick-dock');
+  const dockMainTrigger = document.getElementById('dock-main-trigger');
+  const remedyDockBtn = document.getElementById('remedy-dock-btn');
+  const remedyPopup = document.getElementById('remedy-popup');
+  const remedyMinimizeBtn = document.getElementById('remedy-minimize-btn');
+  const remedyForm = document.getElementById('remedy-form');
+  const remedyInput = document.getElementById('remedy-input');
+  const remedyMessages = document.getElementById('remedy-messages');
+  const remedyChips = document.querySelectorAll('.remedy-chip');
+  const shopBadge = document.getElementById('remedy-shop-badge');
+  const modeSubtitle = document.getElementById('remedy-mode-subtitle');
+
+  // Auto-detect Uyo branch hours (8:00 AM - 9:00 PM)
+  function updatePharmacyStatus() {
+    if (!shopBadge) return;
+    const hour = new Date().getHours();
+    const isOpen = hour >= 8 && hour < 21;
+    shopBadge.textContent = isOpen ? 'SHOP OPEN' : 'SHOP CLOSED';
+    shopBadge.classList.toggle('is-open-hours', isOpen);
+    if (modeSubtitle) {
+      modeSubtitle.textContent = isOpen
+        ? 'Live Inventory & Pharmacist Desk'
+        : 'After-Hours Care & Morning Reservation';
+    }
+  }
+  updatePharmacyStatus();
+
+  if (dockMainTrigger && quickDock) {
+    dockMainTrigger.addEventListener('click', (e) => {
+      e.stopPropagation();
+      quickDock.classList.toggle('is-expanded');
+    });
+  }
+
+  function toggleRemedyPopup(forceState) {
+    if (!remedyPopup) return;
+    const shouldOpen = typeof forceState === 'boolean'
+      ? forceState
+      : !remedyPopup.classList.contains('is-open');
+
+    remedyPopup.classList.toggle('is-open', shouldOpen);
+    remedyPopup.setAttribute('aria-hidden', String(!shouldOpen));
+    if (remedyDockBtn) remedyDockBtn.classList.toggle('is-active', shouldOpen);
+    if (shouldOpen && remedyInput) setTimeout(() => remedyInput.focus(), 150);
+  }
+
+  if (remedyDockBtn) {
+    remedyDockBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      toggleRemedyPopup();
+    });
+  }
+
+  if (remedyMinimizeBtn) {
+    remedyMinimizeBtn.addEventListener('click', () => toggleRemedyPopup(false));
+  }
+
+  document.addEventListener('click', (e) => {
+    if (quickDock && !e.target.closest('#quick-dock') && !e.target.closest('#remedy-popup')) {
+      quickDock.classList.remove('is-expanded');
+    }
+  });
+
+  async function sendRemedyMessage(text) {
+    if (!text || !remedyMessages) return;
+
+    const userBubble = document.createElement('div');
+    userBubble.className = 'remedy-msg user';
+    userBubble.textContent = text;
+    remedyMessages.appendChild(userBubble);
+    remedyMessages.scrollTop = remedyMessages.scrollHeight;
+
+    const botBubble = document.createElement('div');
+    botBubble.className = 'remedy-msg bot';
+    botBubble.innerHTML = '<span class="remedy-msg-label">REMEDY ASSISTANT</span>Checking One Stop Pharmacy...';
+    remedyMessages.appendChild(botBubble);
+    remedyMessages.scrollTop = remedyMessages.scrollHeight;
+
+    try {
+      const res = await fetch('http://localhost:3000/api/remedy', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: text })
+      });
+      if (res.ok) {
+        const data = await res.json();
+        botBubble.innerHTML = `<span class="remedy-msg-label">REMEDY ASSISTANT</span>${data.reply || data.message}`;
+        remedyMessages.scrollTop = remedyMessages.scrollHeight;
+        return;
+      }
+    } catch (_) {
+      // Fallback when static site runs standalone without localhost:3000
+    }
+
+    const lower = text.toLowerCase();
+    setTimeout(() => {
+      if (lower.includes('amoxil') || lower.includes('amoxicillin') || lower.includes('stock')) {
+        botBubble.innerHTML = '<span class="remedy-msg-label">INVENTORY &bull; UYO</span><strong>Amoxicillin 500mg</strong> is carried at our Uyo dispensary (prescription required). You can upload your prescription or reserve it for pickup in the <strong>Prescriptions</strong> tab.';
+      } else if (lower.includes('headache') || lower.includes('migraine') || lower.includes('fever') || lower.includes('remedy')) {
+        botBubble.innerHTML = '<span class="remedy-msg-label">HOME CARE GUIDANCE</span>Rest in a cool, dim room, hydrate steadily with water, and apply a cool compress to your forehead. Avoid taking multiple pain relievers together—tap the phone icon in the dock to speak with our on-call pharmacist.';
+      } else if (lower.includes('branch') || lower.includes('location') || lower.includes('uyo') || lower.includes('where')) {
+        botBubble.innerHTML = '<span class="remedy-msg-label">UYO BRANCHES</span>Our primary dispensary serves Uyo with same-day doorstep delivery and counter pickup (8:00 AM – 9:00 PM).';
+      } else {
+        botBubble.innerHTML = '<span class="remedy-msg-label">REMEDY ASSISTANT</span>I can help check medication stock, queue a prescription refill, or connect you directly to our Uyo pharmacist desk.';
+      }
+      remedyMessages.scrollTop = remedyMessages.scrollHeight;
+    }, 350);
+  }
+
+  remedyChips.forEach(chip => {
+    chip.addEventListener('click', () => {
+      const prompt = chip.getAttribute('data-prompt');
+      if (prompt) sendRemedyMessage(prompt);
+    });
+  });
+
+  if (remedyForm && remedyInput) {
+    remedyForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const text = remedyInput.value.trim();
+      if (!text) return;
+      remedyInput.value = '';
+      sendRemedyMessage(text);
+    });
   }
 });

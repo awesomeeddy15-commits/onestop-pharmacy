@@ -58,15 +58,14 @@
       </div>
     </div>
   </header>
+
   <!-- Global Search Overlay -->
   <div id="search-overlay" class="search-overlay" style="display: none;">
     <div class="search-overlay-header">
       <span style="font-size: 0.75rem; font-weight: 700; color: #888; text-transform: uppercase;">Search Results</span>
       <button id="close-search-btn" style="background: none; border: none; font-size: 1.2rem; cursor: pointer; color: #888;">&times;</button>
     </div>
-    <div id="search-results-container" class="search-results-list">
-      <!-- Results injected here by JS -->
-    </div>
+    <div id="search-results-container" class="search-results-list"></div>
   </div>
 
   <!-- Cascading Stack Container -->
@@ -106,7 +105,6 @@
         <span class="tab-title">Home</span>
       </div>
       
-      <!-- Home Content -->
       <div class="home-content">
         <div>
           <div class="motto-tag">Your health, our utmost priority.</div>
@@ -127,25 +125,91 @@
 
   </main>
 
-  <!-- Floating Theme Toggle Button -->
-  <button id="theme-toggle-btn" class="floating-theme-btn" aria-label="Toggle Theme" title="Toggle Light/Dark Mode">
-    <!-- Sun Icon -->
-    <svg id="theme-sun-icon" class="theme-icon sun-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-      <circle cx="12" cy="12" r="5"></circle>
-      <line x1="12" y1="1" x2="12" y2="3"></line>
-      <line x1="12" y1="21" x2="12" y2="23"></line>
-      <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
-      <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
-      <line x1="1" y1="12" x2="3" y2="12"></line>
-      <line x1="21" y1="12" x2="23" y2="12"></line>
-      <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
-      <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
-    </svg>
-    <!-- Moon Icon -->
-    <svg id="theme-moon-icon" class="theme-icon moon-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display: none;">
-      <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
-    </svg>
-  </button>
+  <!-- Unified Remedy AI Pop-up Card -->
+  <div id="remedy-popup" class="remedy-popup" aria-hidden="true">
+    <div class="remedy-popup-header">
+      <div style="display: flex; align-items: center; gap: 0.65rem;">
+        <div class="remedy-avatar">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M12 2C12.6 7.8 16.2 11.4 22 12C16.2 12.6 12.6 16.2 12 22C11.4 16.2 7.8 12.6 2 12C7.8 11.4 11.4 7.8 12 2Z"/>
+          </svg>
+        </div>
+        <div>
+          <h4 style="font-size: 0.88rem; font-weight: 800; margin: 0;">Remedy</h4>
+          <span id="remedy-mode-subtitle" style="font-size: 0.66rem; opacity: 0.72;">One Stop Pharmacy &bull; Uyo</span>
+        </div>
+      </div>
+      <div style="display: flex; align-items: center; gap: 0.45rem;">
+        <span id="remedy-shop-badge" class="remedy-shop-badge">CHECKING</span>
+        <button id="remedy-minimize-btn" class="remedy-icon-btn" aria-label="Minimize Remedy" title="Minimize">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+        </button>
+      </div>
+    </div>
+
+    <div id="remedy-messages" class="remedy-messages">
+      <div class="remedy-msg bot">
+        <span class="remedy-msg-label">ONE STOP PHARMACY &bull; UYO</span>
+        Welcome to Remedy, your One Stop Pharmacy care assistant. Ask me to check medication availability, request a prescription refill, or get safe home-care guidance when our Uyo branches are closed.
+      </div>
+    </div>
+
+    <div class="remedy-chips" id="remedy-chips">
+      <button type="button" class="remedy-chip" data-prompt="Do you have Amoxicillin 500mg in stock?">Do you have Amoxicillin 500mg in stock?</button>
+      <button type="button" class="remedy-chip" data-prompt="Safe home remedy for mild headache & fever?">Safe home remedy for mild headache &amp; fever?</button>
+      <button type="button" class="remedy-chip" data-prompt="Where are your Uyo branches located?">Where are your Uyo branches located?</button>
+    </div>
+
+    <form id="remedy-form" class="remedy-input-bar">
+      <input type="text" id="remedy-input" placeholder="Ask Remedy about stock, refills, or care..." autocomplete="off" />
+      <button type="submit" aria-label="Send">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>
+      </button>
+    </form>
+  </div>
+
+  <!-- Minimal 3-Button Collapsible Floating Dock -->
+  <nav id="quick-dock" class="quick-dock" aria-label="Quick Utility Dock">
+    <div class="quick-dock-items" id="quick-dock-items">
+      <!-- 1. Remedy AI Toggle -->
+      <button type="button" id="remedy-dock-btn" class="dock-item" title="Ask Remedy AI" aria-label="Ask Remedy AI">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <path d="M12 2C12.6 7.8 16.2 11.4 22 12C16.2 12.6 12.6 16.2 12 22C11.4 16.2 7.8 12.6 2 12C7.8 11.4 11.4 7.8 12 2Z"/>
+        </svg>
+      </button>
+
+      <!-- 2. Direct WhatsApp / Pharmacist Line -->
+      <a id="whatsapp-dock-btn" href="https://wa.me/2348000000000?text=Hello%20OneStop%20Pharmacy%2C%20I%20need%20assistance." target="_blank" rel="noopener noreferrer" class="dock-item" title="Message Pharmacist on WhatsApp" aria-label="WhatsApp Pharmacist">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"></path></svg>
+      </a>
+
+      <!-- 3. Light / Dark Theme Toggle -->
+      <button type="button" id="theme-toggle-btn" class="dock-item" aria-label="Toggle Theme" title="Toggle Light/Dark Mode">
+        <svg id="theme-sun-icon" class="theme-icon sun-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="5"></circle>
+          <line x1="12" y1="1" x2="12" y2="3"></line>
+          <line x1="12" y1="21" x2="12" y2="23"></line>
+          <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+          <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+          <line x1="1" y1="12" x2="3" y2="12"></line>
+          <line x1="21" y1="12" x2="23" y2="12"></line>
+          <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+          <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+        </svg>
+        <svg id="theme-moon-icon" class="theme-icon moon-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display: none;">
+          <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+        </svg>
+      </button>
+    </div>
+
+    <!-- Main Expand / Collapse Trigger -->
+    <button type="button" id="dock-main-trigger" class="dock-trigger" aria-label="Toggle Quick Utilities" title="Quick Utilities">
+      <svg class="trigger-icon-open" width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+        <path d="M12 2C12.6 7.8 16.2 11.4 22 12C16.2 12.6 12.6 16.2 12 22C11.4 16.2 7.8 12.6 2 12C7.8 11.4 11.4 7.8 12 2Z"/>
+      </svg>
+      <svg class="trigger-icon-close" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+    </button>
+  </nav>
 
   <!-- Frosted Cart Drawer -->
   <div id="cart-drawer" class="cart-drawer">
@@ -153,13 +217,11 @@
       <h3 style="font-family: 'Montserrat', sans-serif; font-weight: 800; font-size: 1.2rem;">Your Bag</h3>
       <button id="close-cart-btn" class="close-cart-btn">&times;</button>
     </div>
-    <div id="cart-items-container" class="cart-items-container">
-      <!-- Cart items injected here by JS -->
-    </div>
+    <div id="cart-items-container" class="cart-items-container"></div>
     <div class="cart-drawer-footer">
       <div class="cart-total-row">
         <span>Total</span>
-        <span id="cart-total-price" style="font-weight: 800;">$0.00</span>
+        <span id="cart-total-price" style="font-weight: 800;">₦0.00</span>
       </div>
       <button id="checkout-btn" class="btn-pill btn-primary" style="width: 100%; margin-top: 1rem;">Proceed to Checkout</button>
     </div>

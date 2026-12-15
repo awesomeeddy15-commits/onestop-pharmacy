@@ -80,7 +80,7 @@ body.main-app.light-theme .mobile-search-panel { background: rgba(247, 243, 250,
 body.main-app.light-theme #mobile-search-toggle svg { stroke: var(--color-purple); }
 
 /* =========================================================
-   STAGE & CARDS (The Gap Fix is applied via padding-top here)
+   STAGE & CARDS
    ========================================================= */
 .deck-stage { position: relative; width: 100vw; height: 100vh; padding-top: 80px; padding-bottom: 25px; padding-left: 1rem; padding-right: 1rem; display: flex; justify-content: center; align-items: flex-start; perspective: 1800px; box-sizing: border-box; }
 .page-card { position: absolute; width: 94%; max-width: 1080px; height: calc(100vh - 130px); border-radius: 24px; box-shadow: 0 20px 45px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(255, 255, 255, 0.1); overflow: hidden; transition: transform 0.6s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.4s ease, box-shadow 0.6s ease, background-color 0.4s ease, border-color 0.4s ease; transform-origin: center top; }
@@ -176,11 +176,286 @@ body.light-theme .page-card[data-page="dispensary"] .tab-index { color: #D8B4E2 
 body.light-theme .page-card[data-page="dispensary"] .tab-title { color: rgba(255, 255, 255, 0.65) !important; }
 
 /* =========================================================
-   FLOATING THEME TOGGLE BUTTON
+   MINIMAL 3-BUTTON DOCK & UNIFIED REMEDY POP-UP
    ========================================================= */
-.floating-theme-btn { position: fixed; bottom: 24px; right: 24px; width: 48px; height: 48px; border-radius: 50%; background: #280E48; border: 1.5px solid #D8B4E2; color: #D8B4E2; display: flex; align-items: center; justify-content: center; cursor: pointer; z-index: 9999; box-shadow: 0 10px 25px rgba(0, 0, 0, 0.4); transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1); }
-.floating-theme-btn:hover { transform: scale(1.08); }
-.floating-theme-btn .theme-icon { width: 20px; height: 20px; transition: opacity 0.4s ease; }
+.quick-dock {
+  position: fixed;
+  bottom: 22px;
+  right: 22px;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  background: rgba(29, 10, 53, 0.9);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  backdrop-filter: blur(20px) saturate(180%);
+  border: 1.5px solid rgba(216, 180, 226, 0.45);
+  border-radius: 9999px;
+  padding: 4px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+  transition: all 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.quick-dock-items {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 0;
+  opacity: 0;
+  overflow: hidden;
+  pointer-events: none;
+  transition: max-width 0.35s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.22s ease, padding 0.28s ease;
+}
+
+.quick-dock.is-expanded .quick-dock-items {
+  max-width: 160px;
+  opacity: 1;
+  pointer-events: auto;
+  padding-left: 6px;
+  padding-right: 4px;
+}
+
+.dock-item {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: none;
+  background: transparent;
+  color: var(--color-lilac);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  text-decoration: none;
+  transition: background 0.2s ease, color 0.2s ease, transform 0.2s ease;
+}
+
+.dock-item:hover {
+  background: rgba(216, 180, 226, 0.18);
+  color: var(--color-white);
+}
+
+.dock-item.is-active {
+  background: var(--color-lilac);
+  color: var(--color-purple);
+}
+
+.dock-trigger {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  border: none;
+  background: var(--color-deep);
+  color: var(--color-lilac);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: transform 0.25s ease, background 0.25s ease, color 0.25s ease;
+}
+
+.dock-trigger:hover { transform: scale(1.06); }
+.dock-trigger .trigger-icon-close { display: none; }
+.quick-dock.is-expanded .dock-trigger .trigger-icon-open { display: none; }
+.quick-dock.is-expanded .dock-trigger .trigger-icon-close { display: block; }
+
+body.main-app.light-theme .quick-dock {
+  background: rgba(255, 255, 255, 0.94);
+  border-color: rgba(29, 10, 53, 0.22);
+  box-shadow: 0 12px 30px rgba(29, 10, 53, 0.14);
+}
+body.main-app.light-theme .dock-item { color: var(--color-purple); }
+body.main-app.light-theme .dock-item:hover { background: rgba(29, 10, 53, 0.08); }
+body.main-app.light-theme .dock-item.is-active { background: var(--color-purple); color: var(--color-white); }
+body.main-app.light-theme .dock-trigger { background: var(--color-purple); color: var(--color-white); }
+
+/* Unified Remedy Pop-up Card (Synced with localhost:3000/remedy) */
+.remedy-popup {
+  position: fixed;
+  bottom: 82px;
+  right: 22px;
+  width: 360px;
+  max-width: calc(100vw - 32px);
+  height: 450px;
+  max-height: calc(100vh - 165px);
+  z-index: 9998;
+  display: flex;
+  flex-direction: column;
+  border-radius: 22px;
+  background: #1D0A35;
+  border: 1px solid rgba(216, 180, 226, 0.32);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
+  color: var(--color-white);
+  opacity: 0;
+  transform: translateY(16px) scale(0.95);
+  pointer-events: none;
+  overflow: hidden;
+  transition: opacity 0.28s ease, transform 0.32s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.remedy-popup.is-open {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  pointer-events: auto;
+}
+
+.remedy-popup-header {
+  padding: 0.95rem 1.1rem;
+  background: rgba(17, 5, 31, 0.55);
+  border-bottom: 1px solid rgba(216, 180, 226, 0.16);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+/* Matches Dashboard Remedy Rounded-Square Badge */
+.remedy-avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: rgba(216, 180, 226, 0.14);
+  border: 1px solid rgba(216, 180, 226, 0.25);
+  color: var(--color-lilac);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.remedy-shop-badge {
+  font-family: monospace;
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  padding: 0.22rem 0.55rem;
+  border-radius: 999px;
+  background: rgba(245, 158, 11, 0.16);
+  border: 1px solid rgba(245, 158, 11, 0.4);
+  color: #FBBF24;
+}
+
+.remedy-shop-badge.is-open-hours {
+  background: rgba(34, 197, 94, 0.16);
+  border-color: rgba(34, 197, 94, 0.4);
+  color: #4ADE80;
+}
+
+.remedy-icon-btn {
+  background: rgba(216, 180, 226, 0.12);
+  border: none;
+  color: inherit;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.remedy-messages {
+  flex: 1;
+  padding: 1rem;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  font-size: 0.82rem;
+  line-height: 1.5;
+}
+
+.remedy-msg-label {
+  display: block;
+  font-family: monospace;
+  font-size: 0.6rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--color-lilac);
+  margin-bottom: 0.35rem;
+  opacity: 0.85;
+}
+
+.remedy-msg {
+  padding: 0.75rem 0.95rem;
+  border-radius: 16px;
+  max-width: 88%;
+}
+
+.remedy-msg.bot {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(216, 180, 226, 0.18);
+  align-self: flex-start;
+  border-bottom-left-radius: 4px;
+}
+
+.remedy-msg.user {
+  background: #9333EA;
+  color: #FFFFFF;
+  font-weight: 500;
+  align-self: flex-end;
+  border-bottom-right-radius: 4px;
+}
+
+.remedy-chips {
+  padding: 0.45rem 0.85rem;
+  display: flex;
+  gap: 0.45rem;
+  overflow-x: auto;
+  border-top: 1px solid rgba(216, 180, 226, 0.12);
+  scrollbar-width: none;
+}
+.remedy-chips::-webkit-scrollbar { display: none; }
+
+.remedy-chip {
+  white-space: nowrap;
+  padding: 0.35rem 0.75rem;
+  border-radius: 9999px;
+  border: 1px solid rgba(216, 180, 226, 0.3);
+  background: rgba(216, 180, 226, 0.08);
+  color: var(--color-lilac);
+  font-size: 0.7rem;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.2s ease;
+}
+.remedy-chip:hover {
+  background: rgba(216, 180, 226, 0.2);
+}
+
+.remedy-input-bar {
+  padding: 0.65rem 0.85rem;
+  background: rgba(17, 5, 31, 0.45);
+  border-top: 1px solid rgba(216, 180, 226, 0.16);
+  display: flex;
+  gap: 0.45rem;
+}
+
+.remedy-input-bar input {
+  flex: 1;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(216, 180, 226, 0.22);
+  border-radius: 9999px;
+  padding: 0.52rem 0.9rem;
+  color: inherit;
+  font-family: 'Inter', sans-serif;
+  font-size: 0.8rem;
+  outline: none;
+}
+
+.remedy-input-bar button {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: none;
+  background: var(--color-lilac);
+  color: var(--color-purple);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
 
 /* =========================================================
    CART DRAWER & WIDGET
@@ -226,19 +501,15 @@ body.main-app.light-theme .modal-box { background: #F3EBF7; }
    MOBILE RESPONSIVENESS & GAP FIXES
    ========================================================= */
 @media (max-width: 600px) {
-  /* Clean 1-Row Header */
   .site-header { padding: 0.8rem 1rem !important; flex-wrap: nowrap !important; height: auto !important; }
   .brand-logo { height: 44px !important; margin-right: auto; }
   .header-search-wrap { display: none !important; }
   .mobile-only { display: flex !important; }
   
-  /* Compact Buttons */
   .nav-actions { gap: 0.4rem; display: flex; align-items: center; }
   .cart-widget, .btn-icon-toggle { width: 38px; height: 38px; margin: 0; }
   
-  /* Pull mobile cards tight under the header */
   .deck-stage { padding-top: 75px !important; }
-  
   .home-content { padding: 1.5rem; }
 }
 
@@ -247,7 +518,7 @@ body.main-app.light-theme .modal-box { background: #F3EBF7; }
    ========================================== */
 .search-overlay {
   position: absolute;
-  top: 80px; /* Sits just below the header */
+  top: 80px;
   left: 50%;
   transform: translateX(-50%);
   width: 90%;
@@ -263,7 +534,6 @@ body.main-app.light-theme .modal-box { background: #F3EBF7; }
   overflow: hidden;
 }
 
-/* Dark theme overrides if your main app uses it */
 body:not(.light-theme) .search-overlay {
   background: #1D0A35;
   border-color: rgba(255, 255, 255, 0.1);
@@ -305,9 +575,8 @@ body:not(.light-theme) .search-result-item:hover {
 .search-result-info p { margin: 0; font-size: 0.8rem; color: #666; }
 .search-result-action { display: flex; align-items: center; gap: 1rem; }
 
-/* Push search overlay down on mobile to clear the expanded search bar */
 @media (max-width: 600px) {
   .search-overlay {
-    top: 135px; /* Adjust slightly if you need a bit more or less clearance */
+    top: 135px;
   }
 }
