@@ -1,3 +1,5 @@
+const API_BASE = 'http://localhost:3000';
+
 document.addEventListener('DOMContentLoaded', () => {
   const container = document.getElementById('deck-container');
   const menuBtn = document.getElementById('menu-toggle-btn');
@@ -138,26 +140,6 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 });
 
-function handleHeaderSearch(e) {
-  if (e && e.preventDefault) e.preventDefault();
-  const queryInput = document.getElementById('header-search-input');
-  if (!queryInput) return;
-  const query = queryInput.value.trim();
-  if (!query) return;
-
-  if (window.navigateTo) window.navigateTo('apothecary');
-  
-  setTimeout(() => {
-    const apothecaryCard = document.querySelector('[data-page="apothecary"]');
-    if (apothecaryCard) {
-      const iframe = apothecaryCard.querySelector('iframe');
-      if (iframe && iframe.contentWindow) {
-        iframe.contentWindow.postMessage({ type: 'SEARCH', query: query }, '*');
-      }
-    }
-  }, 100);
-}
-
 // --- CART CONTROLLER ---
 document.addEventListener('DOMContentLoaded', () => {
   let cart = JSON.parse(localStorage.getItem('onestop_cart')) || [];
@@ -168,6 +150,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const cartItemsContainer = document.getElementById('cart-items-container');
   const cartTotalPrice = document.getElementById('cart-total-price');
 
+  const checkoutZoneSelect = document.getElementById('checkout-zone');
   const checkoutBtn = document.getElementById('checkout-btn');
   const checkoutModal = document.getElementById('checkout-modal');
   const closeCheckoutModal = document.getElementById('close-checkout-modal');
@@ -176,7 +159,10 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!cartItemsContainer) return;
     
     const totalItems = cart.reduce((sum, item) => sum + item.quantity, 0);
-    const totalValue = cart.reduce((sum, item) => sum + (item.price * item.quantity), 0);
+    const subtotalValue = cart.reduce((sum, item) => sum + (item.price * item.quantity), 0);
+    const selectedOption = checkoutZoneSelect?.options[checkoutZoneSelect.selectedIndex];
+    const deliveryFee = totalItems > 0 ? Number(selectedOption?.getAttribute('data-fee') || 0) : 0;
+    const totalValue = subtotalValue + deliveryFee;
     
     if (totalItems > 0) {
       cartBadge.textContent = totalItems;
@@ -198,9 +184,13 @@ document.addEventListener('DOMContentLoaded', () => {
           maximumFractionDigits: 2
         });
 
+        const rxBadge = item.is_prescription_only
+          ? '<span style="display:inline-block;margin-left:6px;font-size:0.62rem;font-weight:800;padding:1px 6px;border-radius:999px;background:#FEF3C7;color:#92400E;">RX</span>'
+          : '';
+
         row.innerHTML = `
           <div class="cart-item-info">
-            <h5>${item.name}</h5>
+            <h5>${item.name}${rxBadge}</h5>
             <p>₦${formattedPrice}</p>
           </div>
           <div style="display: flex; align-items: center;">
@@ -256,11 +246,12 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   renderCart();
+  if (checkoutZoneSelect) checkoutZoneSelect.addEventListener('change', renderCart);
 
   window.addEventListener('message', (e) => {
     if (e.data && e.data.type === 'ADD_TO_CART') {
       const incomingItem = e.data.item;
-      const existingItem = cart.find(i => i.id === incomingItem.id);
+      const existingItem = cart.find(i => i.id === incomingItem.id || i.name === incomingItem.name);
       if (existingItem) existingItem.quantity += 1;
       else cart.push({ ...incomingItem, quantity: 1 });
       
@@ -275,13 +266,62 @@ document.addEventListener('DOMContentLoaded', () => {
   if (closeCartBtn) closeCartBtn.addEventListener('click', () => cartDrawer.classList.remove('is-open'));
 
   if (checkoutBtn) {
-    checkoutBtn.addEventListener('click', () => {
-      if (cart.length === 0) return; 
-      cart = []; 
-      localStorage.setItem('onestop_cart', JSON.stringify(cart));
-      renderCart();
-      cartDrawer.classList.remove('is-open'); 
-      checkoutModal.classList.add('show'); 
+    checkoutBtn.addEventListener('click', async () => {
+      if (cart.length === 0) return;
+
+      const customerName = document.getElementById('checkout-name')?.value.trim();
+      const customerPhone = document.getElementById('checkout-phone')?.value.trim();
+      const deliveryZone = checkoutZoneSelect?.value || 'Zone A — Ewet Housing / Shelter Afrique / Oron Rd';
+      const deliveryAddress = document.getElementById('checkout-address')?.value.trim();
+
+      if (!customerName || !customerPhone) {
+        alert('Please enter your name and phone number so our Uyo dispatch team can reach you.');
+        return;
+      }
+
+      checkoutBtn.disabled = true;
+      checkoutBtn.textContent = 'Submitting Order...';
+
+      try {
+        const res = await fetch(`${API_BASE}/api/orders`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            customerName,
+            customerPhone,
+            deliveryZone,
+            deliveryAddress,
+            items: cart
+          })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Checkout failed');
+
+        const titleEl = document.getElementById('checkout-modal-title');
+        const descEl = document.getElementById('checkout-modal-desc');
+        const iconEl = document.getElementById('checkout-modal-icon');
+
+        if (data.requiresRxReview) {
+          if (iconEl) iconEl.style.background = '#F59E0B';
+          if (titleEl) titleEl.textContent = `Order ${data.orderNumber} — Pharmacist Review`;
+          if (descEl) descEl.textContent = 'Your bag includes a prescription medication. Our Uyo pharmacist is reviewing your order and will contact you on WhatsApp/phone before dispatch.';
+        } else {
+          if (iconEl) iconEl.style.background = '#22C55E';
+          if (titleEl) titleEl.textContent = `Order ${data.orderNumber} Confirmed!`;
+          if (descEl) descEl.textContent = `Total: ₦${Number(data.totalNgn).toLocaleString('en-NG')}. Your items are being packed by our Uyo pharmacy team for dispatch.`;
+        }
+
+        cart = [];
+        localStorage.setItem('onestop_cart', JSON.stringify(cart));
+        renderCart();
+        cartDrawer.classList.remove('is-open');
+        checkoutModal.classList.add('show');
+      } catch (err) {
+        alert(err.message || 'Could not submit order. Please ensure the backend server is running.');
+      } finally {
+        checkoutBtn.disabled = false;
+        checkoutBtn.textContent = 'Place Order';
+      }
     });
   }
 
@@ -308,7 +348,7 @@ document.addEventListener('DOMContentLoaded', () => {
   if (mobileSearchInput) {
     mobileSearchInput.addEventListener('input', (e) => {
       const query = e.target.value.toLowerCase();
-      const iframes = document.querySelectorAll('.deck-page iframe');
+      const iframes = document.querySelectorAll('.card-frame');
       iframes.forEach(iframe => {
         if (iframe.contentWindow) {
           iframe.contentWindow.postMessage({ type: 'SEARCH', query: query }, '*');
@@ -319,17 +359,36 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 // ==========================================
-// GLOBAL SEARCH OVERLAY LOGIC
+// GLOBAL SEARCH OVERLAY LOGIC (HYDRATED FROM SUPABASE)
 // ==========================================
 const searchIndex = [
-  { type: 'product', id: "hydrating-barrier-cream", category: "Skincare", name: "Hydrating Barrier Cream", desc: "Moisturizes and calms dry, sensitive skin.", price: 4600 },
-  { type: 'product', id: "daily-vitamin-c-zinc", category: "Immunity", name: "Daily Vitamin C & Zinc", desc: "High absorption everyday immunity support.", price: 18000 },
-  { type: 'product', id: "night-sleep-support", category: "Sleep & Rest", name: "Night Sleep Support", desc: "Natural herbal formula for peaceful sleep.", price: 22000 },
-  { type: 'product', id: "omega-3-fish-oil", category: "Heart Health", name: "Omega-3 Fish Oil", desc: "Triple strength EPA/DHA for brain and heart.", price: 28200 },
-  { type: 'product', id: "digestive-enzymes", category: "Gut Health", name: "Digestive Enzymes", desc: "Breaks down complex foods to ease bloating.", price: 26000 },
+  { type: 'product', id: "hydrating-barrier-cream", category: "Skincare", name: "Hydrating Barrier Cream", desc: "Moisturizes and calms dry, sensitive skin.", price: 4600, is_prescription_only: false },
+  { type: 'product', id: "daily-vitamin-c-zinc", category: "Immunity", name: "Daily Vitamin C & Zinc", desc: "High absorption everyday immunity support.", price: 18000, is_prescription_only: false },
+  { type: 'product', id: "night-sleep-support", category: "Sleep & Rest", name: "Night Sleep Support", desc: "Natural herbal formula for peaceful sleep.", price: 22000, is_prescription_only: false },
+  { type: 'product', id: "omega-3-fish-oil", category: "Heart Health", name: "Omega-3 Fish Oil", desc: "Triple strength EPA/DHA for brain and heart.", price: 28200, is_prescription_only: false },
+  { type: 'product', id: "digestive-enzymes", category: "Gut Health", name: "Digestive Enzymes", desc: "Breaks down complex foods to ease bloating.", price: 26000, is_prescription_only: false },
   { type: 'page', id: "consult-pharmacist", category: "Service", name: "Talk to a Pharmacist", desc: "Free medication advice and clinical consults.", target: "consultation" },
   { type: 'page', id: "upload-prescription", category: "Service", name: "Upload a Prescription", desc: "Send photos or documents for easy refills.", target: "dispensary" }
 ];
+
+fetch(`${API_BASE}/api/catalog`)
+  .then(r => r.ok ? r.json() : null)
+  .then(data => {
+    if (!data || !Array.isArray(data.products)) return;
+    const liveProducts = data.products.map(p => ({
+      type: 'product',
+      id: p.id,
+      slug: p.slug,
+      category: p.category,
+      name: p.name,
+      desc: `${p.description || ''} (${p.stock_status})`,
+      price: Number(p.price_ngn),
+      is_prescription_only: Boolean(p.is_prescription_only)
+    }));
+    const serviceEntries = searchIndex.filter(i => i.type === 'page');
+    searchIndex.splice(0, searchIndex.length, ...liveProducts, ...serviceEntries);
+  })
+  .catch(() => {});
 
 const desktopSearchInput = document.getElementById('searchInput');
 const mobileSearchInput = document.getElementById('mobileSearchInput');
@@ -378,8 +437,9 @@ function handleLiveSearch(query) {
   if (results.length > 0) {
     searchResultsContainer.innerHTML = results.map(item => {
       if (item.type === 'product') {
+        const safeName = item.name.replace(/'/g, "\\'");
         return `
-          <div class="search-result-item" style="cursor: pointer;" onclick="navFromSearch('apothecary', '${item.name}')">
+          <div class="search-result-item" style="cursor: pointer;" onclick="navFromSearch('apothecary', '${safeName}')">
             <div class="search-result-info">
               <span style="font-size: 0.65rem; font-weight: 700; color: #777; text-transform: uppercase;">${item.category}</span>
               <h4 style="color: inherit; margin: 0.2rem 0;">${item.name}</h4>
@@ -388,7 +448,7 @@ function handleLiveSearch(query) {
             <div class="search-result-action">
               <span style="font-weight: 800; font-size: 1rem;">₦${item.price.toLocaleString('en-NG', {minimumFractionDigits: 2, maximumFractionDigits: 2})}</span>
               <button class="btn-pill btn-primary" style="padding: 0.4rem 0.9rem; font-size: 0.7rem; border-radius: 999px;" 
-                      onclick="event.stopPropagation(); addFromSearch('${item.id}', '${item.name}', ${item.price}, this)">
+                      onclick="event.stopPropagation(); addFromSearch('${item.id}', '${safeName}', ${item.price}, ${Boolean(item.is_prescription_only)}, this)">
                 ADD
               </button>
             </div>
@@ -413,21 +473,27 @@ function handleLiveSearch(query) {
     }).join('');
   } else {
     searchResultsContainer.innerHTML = `
-      <div style="padding: 2rem; text-align: center; color: #888; font-size: 0.9rem;">
-        No results found matching "${query}".
+      <div style="padding: 1.5rem; text-align: center; color: #666; font-size: 0.88rem;">
+        <p style="margin-bottom: 0.75rem;">"${query}" is not listed in our online catalog yet.</p>
+        <button class="btn-pill btn-primary" style="padding: 0.45rem 1rem; font-size: 0.75rem;" onclick="navFromSearch('dispensary')">
+          Upload Prescription / Request from Uyo Desk &rarr;
+        </button>
       </div>`;
   }
   
   searchOverlay.style.display = 'flex';
 }
 
-window.addFromSearch = function(id, name, price, btnEl) {
+window.addFromSearch = function(id, name, price, isPrescriptionOnly, btnEl) {
   btnEl.innerText = '✓ ADDED';
   btnEl.style.background = '#22C55E';
   btnEl.style.color = '#FFF';
   btnEl.style.border = 'none';
 
-  window.postMessage({ type: 'ADD_TO_CART', item: { id, name, price } }, '*');
+  window.postMessage({
+    type: 'ADD_TO_CART',
+    item: { id, name, price, is_prescription_only: isPrescriptionOnly }
+  }, '*');
   setTimeout(() => closeSearchUI(), 800);
 };
 
@@ -530,6 +596,9 @@ document.addEventListener('DOMContentLoaded', () => {
   const shopBadge = document.getElementById('remedy-shop-badge');
   const modeSubtitle = document.getElementById('remedy-mode-subtitle');
 
+  // Remembers if Remedy was open when the dock X button minimized/collapsed everything
+  let wasRemedyOpenBeforeCollapse = false;
+
   // Auto-detect Uyo branch hours (8:00 AM - 9:00 PM)
   function updatePharmacyStatus() {
     if (!shopBadge) return;
@@ -545,11 +614,15 @@ document.addEventListener('DOMContentLoaded', () => {
   }
   updatePharmacyStatus();
 
-  if (dockMainTrigger && quickDock) {
-    dockMainTrigger.addEventListener('click', (e) => {
-      e.stopPropagation();
-      quickDock.classList.toggle('is-expanded');
-    });
+  function setRemedyOpen(shouldOpen) {
+    if (!remedyPopup) return;
+    remedyPopup.classList.toggle('is-open', shouldOpen);
+    remedyPopup.setAttribute('aria-hidden', String(!shouldOpen));
+    if (remedyDockBtn) remedyDockBtn.classList.toggle('is-active', shouldOpen);
+    if (shouldOpen) {
+      if (remedyMessages) remedyMessages.scrollTop = remedyMessages.scrollHeight;
+      if (remedyInput) setTimeout(() => remedyInput.focus(), 150);
+    }
   }
 
   function toggleRemedyPopup(forceState) {
@@ -557,13 +630,37 @@ document.addEventListener('DOMContentLoaded', () => {
     const shouldOpen = typeof forceState === 'boolean'
       ? forceState
       : !remedyPopup.classList.contains('is-open');
-
-    remedyPopup.classList.toggle('is-open', shouldOpen);
-    remedyPopup.setAttribute('aria-hidden', String(!shouldOpen));
-    if (remedyDockBtn) remedyDockBtn.classList.toggle('is-active', shouldOpen);
-    if (shouldOpen && remedyInput) setTimeout(() => remedyInput.focus(), 150);
+    setRemedyOpen(shouldOpen);
+    if (!shouldOpen) {
+      wasRemedyOpenBeforeCollapse = false;
+    }
   }
 
+  if (dockMainTrigger && quickDock) {
+    dockMainTrigger.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const isCurrentlyExpanded = quickDock.classList.contains('is-expanded');
+
+      if (isCurrentlyExpanded) {
+        // Clicking X: minimize Remedy if open, save state, and collapse dock
+        const isRemedyOpen = remedyPopup?.classList.contains('is-open') || false;
+        wasRemedyOpenBeforeCollapse = isRemedyOpen;
+        if (isRemedyOpen) {
+          setRemedyOpen(false);
+        }
+        quickDock.classList.remove('is-expanded');
+      } else {
+        // Re-opening dock: restore Remedy if it was open before X was clicked
+        quickDock.classList.add('is-expanded');
+        if (wasRemedyOpenBeforeCollapse) {
+          setRemedyOpen(true);
+          wasRemedyOpenBeforeCollapse = false;
+        }
+      }
+    });
+  }
+
+  // Clicking the Remedy spark icon inside the expanded dock toggles it directly
   if (remedyDockBtn) {
     remedyDockBtn.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -571,12 +668,23 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
+  // Clicking the "-" minimize button in the Remedy header minimizes Remedy while keeping dock expanded
   if (remedyMinimizeBtn) {
-    remedyMinimizeBtn.addEventListener('click', () => toggleRemedyPopup(false));
+    remedyMinimizeBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      wasRemedyOpenBeforeCollapse = false;
+      setRemedyOpen(false);
+    });
   }
 
+  // Clicking outside minimizes & collapses while preserving state for next reopen
   document.addEventListener('click', (e) => {
     if (quickDock && !e.target.closest('#quick-dock') && !e.target.closest('#remedy-popup')) {
+      const isRemedyOpen = remedyPopup?.classList.contains('is-open') || false;
+      if (isRemedyOpen) {
+        wasRemedyOpenBeforeCollapse = true;
+        setRemedyOpen(false);
+      }
       quickDock.classList.remove('is-expanded');
     }
   });
@@ -597,7 +705,7 @@ document.addEventListener('DOMContentLoaded', () => {
     remedyMessages.scrollTop = remedyMessages.scrollHeight;
 
     try {
-      const res = await fetch('http://localhost:3000/api/remedy', {
+      const res = await fetch(`${API_BASE}/api/remedy`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ message: text })

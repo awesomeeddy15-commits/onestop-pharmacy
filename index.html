@@ -219,22 +219,33 @@
     </div>
     <div id="cart-items-container" class="cart-items-container"></div>
     <div class="cart-drawer-footer">
+      <div style="display: flex; flex-direction: column; gap: 0.45rem; margin-bottom: 0.75rem;">
+        <input type="text" id="checkout-name" placeholder="Full Name" style="padding: 0.55rem 0.75rem; border-radius: 10px; border: 1px solid rgba(29,10,53,0.2); font-size: 0.82rem; font-family: inherit;" />
+        <input type="tel" id="checkout-phone" placeholder="Phone / WhatsApp (e.g. 0803...)" style="padding: 0.55rem 0.75rem; border-radius: 10px; border: 1px solid rgba(29,10,53,0.2); font-size: 0.82rem; font-family: inherit;" />
+        <select id="checkout-zone" style="padding: 0.55rem 0.75rem; border-radius: 10px; border: 1px solid rgba(29,10,53,0.2); font-size: 0.8rem; font-family: inherit;">
+          <option value="Zone A — Ewet Housing / Shelter Afrique / Oron Rd" data-fee="1000">Zone A: Ewet Housing / Oron Rd (+₦1,000)</option>
+          <option value="Zone B — Ikot Ekpene Rd / Uniuyo / Nwaniba / Abak Rd" data-fee="1500">Zone B: Ikot Ekpene Rd / Uniuyo (+₦1,500)</option>
+          <option value="Zone C — Outskirts (Ibesikpo / Mbiabong / Airport Rd)" data-fee="2000">Zone C: Outskirts / Airport Rd (+₦2,000)</option>
+          <option value="Store Pickup — OneStop Pharmacy Uyo" data-fee="0">Store Pickup in Uyo (Free)</option>
+        </select>
+        <input type="text" id="checkout-address" placeholder="Street Address / Landmark in Uyo" style="padding: 0.55rem 0.75rem; border-radius: 10px; border: 1px solid rgba(29,10,53,0.2); font-size: 0.82rem; font-family: inherit;" />
+      </div>
       <div class="cart-total-row">
-        <span>Total</span>
+        <span>Total (incl. Delivery)</span>
         <span id="cart-total-price" style="font-weight: 800;">₦0.00</span>
       </div>
-      <button id="checkout-btn" class="btn-pill btn-primary" style="width: 100%; margin-top: 1rem;">Proceed to Checkout</button>
+      <button id="checkout-btn" class="btn-pill btn-primary" style="width: 100%; margin-top: 0.8rem;">Place Order</button>
     </div>
   </div>
 
-  <!-- Checkout Success Modal -->
+  <!-- Checkout Status Modal -->
   <div id="checkout-modal" class="modal-overlay">
-    <div class="modal-box" style="text-align: center; max-width: 380px;">
-      <div style="width: 60px; height: 60px; background: #22C55E; border-radius: 50%; display: flex; align-items: center; justify-content: center; margin: 0 auto 1rem;">
+    <div class="modal-box" style="text-align: center; max-width: 390px;">
+      <div id="checkout-modal-icon" style="width: 60px; height: 60px; background: #22C55E; border-radius: 50%; display: flex; align-items: center; justify-content: center; margin: 0 auto 1rem;">
         <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#FFF" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
       </div>
-      <h3 style="font-size: 1.4rem; font-weight: 800; color: #1D0A35; font-family: 'Montserrat', sans-serif;">Order Confirmed!</h3>
-      <p style="font-size: 0.85rem; color: #666; margin: 0.8rem 0 1.5rem; line-height: 1.5;">Your items are being packed by our pharmacy team and will be delivered shortly.</p>
+      <h3 id="checkout-modal-title" style="font-size: 1.35rem; font-weight: 800; color: #1D0A35; font-family: 'Montserrat', sans-serif;">Order Confirmed!</h3>
+      <p id="checkout-modal-desc" style="font-size: 0.85rem; color: #666; margin: 0.8rem 0 1.5rem; line-height: 1.5;">Your items are being packed by our pharmacy team and will be delivered shortly.</p>
       <button id="close-checkout-modal" class="btn-pill btn-primary" style="width: 100%;">Continue</button>
     </div>
   </div>

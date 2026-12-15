@@ -5,11 +5,10 @@
   <link rel="stylesheet" href="../styles.css">
   <style>
     /* Universal Smooth Transitions */
-    *, html, body, .upload-box, input, button, p, h2, label, svg, div {
+    *, html, body, .upload-box, input, textarea, button, p, h2, label, svg, div {
       transition: background-color 0.4s ease, color 0.4s ease, border-color 0.4s ease, stroke 0.4s ease, fill 0.4s ease;
     }
 
-    /* THE FIX: Enable Native Document Scrolling */
     html { height: 100%; background: transparent !important; }
     
     body { 
@@ -18,23 +17,21 @@
       color: #1D0A35 !important; 
       min-height: 100%; 
       margin: 0; 
-      /* Explicit 4rem safe zone at the bottom */
       padding: 2.5rem 3rem 4rem 3rem; 
       box-sizing: border-box; 
       display: flex;
       flex-direction: column;
-      /* Removed overflow-y: auto; to force native scroll! */
     }
     
     .disp-title { font-size: 2.4rem; font-weight: 800; letter-spacing: -0.02em; color: #1D0A35 !important; font-family: 'Montserrat', sans-serif; }
     .disp-desc { color: #3b1856 !important; margin-top: 0.4rem; font-size: 1rem; max-width: 600px; font-weight: 500; }
     
-    .upload-box { margin-top: 1.5rem; border: 2px dashed rgba(29, 10, 53, 0.35); border-radius: 18px; padding: 2.5rem; text-align: center; background: #FAF6FD !important; cursor: pointer; }
+    .upload-box { margin-top: 1.5rem; border: 2px dashed rgba(29, 10, 53, 0.35); border-radius: 18px; padding: 2.2rem; text-align: center; background: #FAF6FD !important; cursor: pointer; }
     .upload-box:hover { border-color: #1D0A35; background: #F3EBF7 !important; }
     
     .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-top: 1.5rem; max-width: 650px; margin-bottom: 2rem; }
-    input { width: 100%; padding: 0.8rem 1rem; border-radius: 12px; border: 1px solid rgba(29, 10, 53, 0.25); background: #FFFFFF !important; color: #1D0A35 !important; font-size: 0.9rem; font-family: inherit; outline: none; box-sizing: border-box; }
-    input:focus { border-color: #1D0A35; }
+    input, textarea { width: 100%; padding: 0.8rem 1rem; border-radius: 12px; border: 1px solid rgba(29, 10, 53, 0.25); background: #FFFFFF !important; color: #1D0A35 !important; font-size: 0.9rem; font-family: inherit; outline: none; box-sizing: border-box; }
+    input:focus, textarea:focus { border-color: #1D0A35; }
 
     /* Light Theme override */
     body.light-theme, html.light-theme { background: #1D0A35 !important; background-color: #1D0A35 !important; color: #FFFFFF !important; }
@@ -44,7 +41,7 @@
     body.light-theme .upload-box svg { stroke: #D8B4E2 !important; }
     body.light-theme .upload-box p { color: #FFFFFF !important; }
     body.light-theme label { color: #FFFFFF !important; }
-    body.light-theme input { background: rgba(255, 255, 255, 0.1) !important; border-color: rgba(216, 180, 226, 0.3) !important; color: #FFFFFF !important; }
+    body.light-theme input, body.light-theme textarea { background: rgba(255, 255, 255, 0.1) !important; border-color: rgba(216, 180, 226, 0.3) !important; color: #FFFFFF !important; }
     body.light-theme .btn-pill { background: #D8B4E2 !important; color: #1D0A35 !important; }
     
     .page-footer {
@@ -66,7 +63,7 @@
 <body>
 
   <h2 class="disp-title">Send Us Your Prescription</h2>
-  <p class="disp-desc">Take a photo or upload a document of your doctor's prescription. We'll check it, prepare your medicines, and bring them straight to you.</p>
+  <p class="disp-desc">Take a photo or upload a document of your doctor's prescription. Our Uyo pharmacist will verify it, prepare your medicines, and bring them straight to you.</p>
 
   <div class="upload-box" onclick="document.getElementById('fileUpload').click()">
     <input type="file" id="fileUpload" style="display: none;" onchange="handleFile(this)" accept="image/*,.pdf" />
@@ -85,17 +82,23 @@
       <input type="text" id="patientName" placeholder="e.g. Mary Johnson" required />
     </div>
     <div>
-      <label style="display: block; font-size: 0.75rem; font-weight: 700; text-transform: uppercase; margin-bottom: 0.3rem;">Phone Number</label>
+      <label style="display: block; font-size: 0.75rem; font-weight: 700; text-transform: uppercase; margin-bottom: 0.3rem;">Phone / WhatsApp Number</label>
       <input type="tel" id="patientPhone" placeholder="e.g. 08012345678" required />
+    </div>
+    <div style="grid-column: span 2;">
+      <label style="display: block; font-size: 0.75rem; font-weight: 700; text-transform: uppercase; margin-bottom: 0.3rem;">Medication Name or Refill Notes (Optional)</label>
+      <input type="text" id="medicationNotes" placeholder="e.g. Amoxicillin 500mg or monthly refill request" />
     </div>
     <div style="grid-column: span 2;">
       <button type="submit" class="btn-pill" style="background: #1D0A35; color: #FFF; width: 100%; padding: 0.9rem; border: none; cursor: pointer; border-radius: 9999px; font-weight: 700; font-size: 0.85rem; text-transform: uppercase;">Submit Prescription</button>
     </div>
   </form>
 
+  <div id="rxConfirmationBanner" style="display: none; max-width: 650px; margin-bottom: 1.5rem; padding: 1rem 1.25rem; border-radius: 14px; background: #ECFDF5; border: 1px solid #10B981; color: #065F46; font-size: 0.88rem; line-height: 1.5;"></div>
+
   <footer class="page-footer">
     <div>&copy; 2026 OneStop Pharmacy &bull; Licensed Dispensary</div>
-    <div style="font-weight: 700; color: #1D0A35;">Encrypted &amp; HIPAA Compliant</div>
+    <div style="font-weight: 700; color: #1D0A35;">PCN Licensed &bull; Encrypted Storage</div>
   </footer>
 
   <script>
@@ -105,14 +108,54 @@
         if (label) label.textContent = 'Attached: ' + input.files[0].name;
       }
     }
-    function submitForm(e) {
+
+    async function submitForm(e) {
       e.preventDefault();
-      const nameInput = document.getElementById('patientName');
-      const name = nameInput ? nameInput.value : 'Patient';
-      alert(`Thank you, ${name}! Our pharmacy team has received your prescription.`);
-      e.target.reset();
-      const label = document.getElementById('uploadLabel');
-      if (label) label.textContent = 'Click or Drag to Upload Picture / Document';
+      const submitBtn = e.target.querySelector('button[type="submit"]');
+      const patientName = document.getElementById('patientName')?.value.trim();
+      const patientPhone = document.getElementById('patientPhone')?.value.trim();
+      const medicationNotes = document.getElementById('medicationNotes')?.value.trim();
+      const fileInput = document.getElementById('fileUpload');
+      const banner = document.getElementById('rxConfirmationBanner');
+
+      if (!patientName || !patientPhone) return;
+
+      const formData = new FormData();
+      formData.append('patientName', patientName);
+      formData.append('patientPhone', patientPhone);
+      if (medicationNotes) formData.append('medicationNotes', medicationNotes);
+      if (fileInput && fileInput.files && fileInput.files[0]) {
+        formData.append('file', fileInput.files[0]);
+      }
+
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.textContent = 'Uploading to Pharmacy...';
+      }
+
+      try {
+        const res = await fetch('http://localhost:3000/api/prescriptions', {
+          method: 'POST',
+          body: formData
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Upload failed');
+
+        if (banner) {
+          banner.style.display = 'block';
+          banner.innerHTML = `<strong>Prescription ${data.referenceCode} Received!</strong> Status: <em>Pending Pharmacist Verification</em>. Our Uyo duty pharmacist will review it and reach out on <strong>${patientPhone}</strong>.`;
+        }
+        e.target.reset();
+        const label = document.getElementById('uploadLabel');
+        if (label) label.textContent = 'Click or Drag to Upload Picture / Document';
+      } catch (err) {
+        alert(err.message || 'Could not upload prescription. Please ensure the backend server is running.');
+      } finally {
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.textContent = 'Submit Prescription';
+        }
+      }
     }
 
     window.addEventListener('message', (e) => {
@@ -139,7 +182,6 @@
       document.documentElement.classList.add('light-theme');
     }
 
-    // Tell the parent window to close the search overlay if clicked anywhere in this page
     document.addEventListener('click', () => {
       window.parent.postMessage({ type: 'CLOSE_SEARCH' }, '*');
     });
