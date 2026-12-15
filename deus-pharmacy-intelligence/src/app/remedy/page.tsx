@@ -1,5 +1,7 @@
 "use client";
 
+export const dynamic = "force-dynamic";
+
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { Sidebar } from "../components/Sidebar";
@@ -139,7 +141,7 @@ export default function RemedyPortalPage() {
       id: "welcome",
       sender: "remedy",
       tag: "Remedy Intelligence Engine · Uyo",
-      timestamp: getTimeStamp(),
+      timestamp: "",
       text: "Welcome to Remedy. Ask me to check medication availability, screen drug interactions, review Uyo branch hours, or queue a prescription refill.",
     },
   ]);
@@ -164,6 +166,14 @@ export default function RemedyPortalPage() {
   useEffect(() => {
     const hour = new Date().getHours();
     setAfterHours(hour < 8 || hour >= 21);
+
+    setMessages((prev) =>
+      prev.map((msg) =>
+        msg.id === "welcome" && !msg.timestamp
+          ? { ...msg, timestamp: getTimeStamp() }
+          : msg
+      )
+    );
 
     try {
       const savedRole = localStorage.getItem(ROLE_STORAGE_KEY) as UserRole | null;
@@ -893,7 +903,8 @@ export default function RemedyPortalPage() {
                     >
                       {msg.tag && msg.sender === "remedy" && (
                         <span className="mb-1 text-[10px] font-semibold tracking-wider text-[#D8B4E2]/80">
-                          {msg.tag.toUpperCase()} · {msg.timestamp}
+                          {msg.tag.toUpperCase()}
+                          {msg.timestamp ? ` · ${msg.timestamp}` : ""}
                         </span>
                       )}
 
