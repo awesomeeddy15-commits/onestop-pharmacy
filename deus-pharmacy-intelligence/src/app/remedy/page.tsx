@@ -128,6 +128,7 @@ export default function RemedyPortalPage() {
   const [prescriptions, setPrescriptions] =
     useState<PrescriptionRecord[]>(demoPrescriptions);
   const [afterHours, setAfterHours] = useState<boolean>(false);
+  const [nowTimestamp, setNowTimestamp] = useState<number | null>(null);
   const [mode, setMode] = useState<AssistantMode>("clinical");
   const [input, setInput] = useState<string>("");
 
@@ -164,6 +165,7 @@ export default function RemedyPortalPage() {
   useEffect(() => {
     const hour = new Date().getHours();
     setAfterHours(hour < 8 || hour >= 21);
+    setNowTimestamp(Date.now());
 
     setMessages((prev) =>
       prev.map((msg) =>
@@ -242,13 +244,15 @@ export default function RemedyPortalPage() {
       0
     );
 
-    const now = new Date();
-    const expiringSoon = products.filter((p) => {
-      if (!p.expiryDate) return false;
-      const exp = new Date(p.expiryDate);
-      const diffDays = (exp.getTime() - now.getTime()) / (1000 * 60 * 60 * 24);
-      return diffDays <= 90;
-    });
+    const expiringSoon =
+      nowTimestamp === null
+        ? []
+        : products.filter((p) => {
+            if (!p.expiryDate) return false;
+            const exp = new Date(p.expiryDate);
+            const diffDays = (exp.getTime() - nowTimestamp) / (1000 * 60 * 60 * 24);
+            return diffDays <= 90;
+          });
 
     return {
       totalSkus,
@@ -259,7 +263,7 @@ export default function RemedyPortalPage() {
       totalRetailValue,
       expiringSoon,
     };
-  }, [products, prescriptions]);
+  }, [products, prescriptions, nowTimestamp]);
 
   const evaluateInteraction = (first: string, second: string): InteractionResult => {
     const a = first.toLowerCase().trim();
