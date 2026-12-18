@@ -9,12 +9,16 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function openDeck() {
     isDeckOpen = true;
+    document.body.style.overflow = 'hidden';
+    document.documentElement.style.overflow = 'hidden';
     if (menuBtn) menuBtn.classList.add('is-open');
     if (container) container.classList.add('deck-active');
   }
 
   function closeDeck() {
     isDeckOpen = false;
+    document.body.style.overflow = '';
+    document.documentElement.style.overflow = '';
     if (menuBtn) menuBtn.classList.remove('is-open');
     if (container) container.classList.remove('deck-active');
   }
@@ -155,6 +159,22 @@ document.addEventListener('DOMContentLoaded', () => {
   const checkoutModal = document.getElementById('checkout-modal');
   const closeCheckoutModal = document.getElementById('close-checkout-modal');
 
+  // Step 2: Hide delivery details form until user clicks "Place Order"
+  const checkoutFormWrapper =
+    document.getElementById('checkout-form-step') ||
+    document.getElementById('checkout-name')?.closest('form') ||
+    document.getElementById('checkout-name')?.parentElement?.parentElement;
+
+  let isCheckoutFormVisible = false;
+
+  function resetCheckoutStep() {
+    isCheckoutFormVisible = false;
+    if (checkoutFormWrapper) checkoutFormWrapper.style.display = 'none';
+    if (checkoutBtn) checkoutBtn.textContent = 'Place Order';
+  }
+
+  resetCheckoutStep();
+
   function renderCart() {
     if (!cartItemsContainer) return;
     
@@ -174,6 +194,7 @@ document.addEventListener('DOMContentLoaded', () => {
     cartItemsContainer.innerHTML = '';
     if (cart.length === 0) {
       cartItemsContainer.innerHTML = '<p style="text-align: center; margin-top: 2rem; opacity: 0.6; font-size: 0.85rem;">Your bag is currently empty.</p>';
+      resetCheckoutStep();
     } else {
       cart.forEach((item, index) => {
         const row = document.createElement('div');
@@ -263,12 +284,27 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   if (cartWidget) cartWidget.addEventListener('click', () => cartDrawer.classList.add('is-open'));
-  if (closeCartBtn) closeCartBtn.addEventListener('click', () => cartDrawer.classList.remove('is-open'));
+  if (closeCartBtn) {
+    closeCartBtn.addEventListener('click', () => {
+      cartDrawer.classList.remove('is-open');
+      resetCheckoutStep();
+    });
+  }
 
   if (checkoutBtn) {
     checkoutBtn.addEventListener('click', async () => {
       if (cart.length === 0) return;
 
+      // Step 1: First click reveals the delivery details form
+      if (!isCheckoutFormVisible && checkoutFormWrapper) {
+        checkoutFormWrapper.style.display = 'block';
+        checkoutFormWrapper.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        isCheckoutFormVisible = true;
+        checkoutBtn.textContent = 'Confirm & Submit Order';
+        return;
+      }
+
+      // Step 2: Second click validates and submits the order
       const customerName = document.getElementById('checkout-name')?.value.trim();
       const customerPhone = document.getElementById('checkout-phone')?.value.trim();
       const deliveryZone = checkoutZoneSelect?.value || 'Zone A — Ewet Housing / Shelter Afrique / Oron Rd';
@@ -316,11 +352,12 @@ document.addEventListener('DOMContentLoaded', () => {
         renderCart();
         cartDrawer.classList.remove('is-open');
         checkoutModal.classList.add('show');
+        resetCheckoutStep();
       } catch (err) {
         alert(err.message || 'Could not submit order. Please ensure the backend server is running.');
       } finally {
         checkoutBtn.disabled = false;
-        checkoutBtn.textContent = 'Place Order';
+        checkoutBtn.textContent = isCheckoutFormVisible ? 'Confirm & Submit Order' : 'Place Order';
       }
     });
   }
@@ -539,7 +576,15 @@ let startY = 0;
 let currentYOffset = 0;
 let savedYOffset = 0;
 
+function applyStackOffset(offset) {
+  currentYOffset = Math.max(-360, Math.min(0, offset));
+  document.querySelectorAll('.deck-stage.deck-active .page-card').forEach(card => {
+    card.style.marginTop = `${currentYOffset}px`;
+  });
+}
+
 if (deckStage) {
+  // Touch drag (mobile)
   deckStage.addEventListener('touchstart', (e) => {
     if (!deckStage.classList.contains('deck-active')) return;
     isDragging = true;
@@ -547,24 +592,25 @@ if (deckStage) {
   }, { passive: true });
 
   deckStage.addEventListener('touchmove', (e) => {
-    if (!isDragging || !deckStage.classList.contains('deck-active')) return;
-    const currentY = e.touches[0].clientY;
-    const distance = currentY - startY;
-    currentYOffset = savedYOffset + distance;
-    if (currentYOffset > 0) currentYOffset = 0;
-    if (currentYOffset < -300) currentYOffset = -300;
-    
-    const cards = document.querySelectorAll('.deck-stage.deck-active .page-card');
-    cards.forEach(card => {
-      card.style.marginTop = `${currentYOffset}px`;
-    });
-  }, { passive: true });
+    if (!deckStage.classList.contains('deck-active') || !isDragging) return;
+    e.preventDefault();
+    const distance = e.touches[0].clientY - startY;
+    applyStackOffset(savedYOffset + distance);
+  }, { passive: false });
 
   deckStage.addEventListener('touchend', () => {
     if (!isDragging) return;
     isDragging = false;
     savedYOffset = currentYOffset;
   });
+
+  // Mouse wheel / trackpad (desktop)
+  deckStage.addEventListener('wheel', (e) => {
+    if (!deckStage.classList.contains('deck-active')) return;
+    e.preventDefault();
+    savedYOffset = currentYOffset - e.deltaY * 0.6;
+    applyStackOffset(savedYOffset);
+  }, { passive: false });
 
   const menuToggleBtn = document.querySelector('.btn-icon-toggle');
   if (menuToggleBtn) {
@@ -717,7 +763,7 @@ document.addEventListener('DOMContentLoaded', () => {
         return;
       }
     } catch (_) {
-      // Fallback when static site runs standalone without localhost:3000
+      // Fallback when static site runs standalone
     }
 
     const lower = text.toLowerCase();
