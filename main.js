@@ -170,100 +170,83 @@ document.addEventListener('DOMContentLoaded', () => {
   function resetCheckoutStep() {
     isCheckoutFormVisible = false;
     if (checkoutFormWrapper) checkoutFormWrapper.style.display = 'none';
-    if (checkoutBtn) checkoutBtn.textContent = 'Place Order';
+    if (checkoutBtn) {
+      checkoutBtn.style.display = 'block';
+      checkoutBtn.textContent = 'Place Order';
+    }
   }
 
   resetCheckoutStep();
 
-  function renderCart() {
-    if (!cartItemsContainer) return;
-    
-    const totalItems = cart.reduce((sum, item) => sum + item.quantity, 0);
-    const subtotalValue = cart.reduce((sum, item) => sum + (item.price * item.quantity), 0);
-    const selectedOption = checkoutZoneSelect?.options[checkoutZoneSelect.selectedIndex];
-    const deliveryFee = totalItems > 0 ? Number(selectedOption?.getAttribute('data-fee') || 0) : 0;
-    const totalValue = subtotalValue + deliveryFee;
-    
-    if (totalItems > 0) {
-      cartBadge.textContent = totalItems;
-      cartBadge.style.display = 'flex';
-    } else {
-      cartBadge.style.display = 'none';
-    }
+  if (checkoutBtn) {
+    checkoutBtn.addEventListener('click', async () => {
+      if (cart.length === 0) return;
 
-    cartItemsContainer.innerHTML = '';
-    if (cart.length === 0) {
-      cartItemsContainer.innerHTML = '<p style="text-align: center; margin-top: 2rem; opacity: 0.6; font-size: 0.85rem;">Your bag is currently empty.</p>';
-      resetCheckoutStep();
-    } else {
-      cart.forEach((item, index) => {
-        const row = document.createElement('div');
-        row.className = 'cart-item-row';
-        
-        const formattedPrice = (item.price * item.quantity).toLocaleString('en-NG', {
-          minimumFractionDigits: 2, 
-          maximumFractionDigits: 2
+      // Step 1: User clicked "Place Order" — reveal the delivery form
+      if (!isCheckoutFormVisible && checkoutFormWrapper) {
+        checkoutFormWrapper.style.display = 'block';
+        checkoutFormWrapper.scrollIntoView({ behavior: 'smooth', block: 'end' });
+        isCheckoutFormVisible = true;
+        checkoutBtn.textContent = 'Confirm Order';
+        return;
+      }
+
+      // Step 2: Form is visible — validate and submit to Vercel
+      const customerName = document.getElementById('checkout-name')?.value.trim();
+      const customerPhone = document.getElementById('checkout-phone')?.value.trim();
+      const deliveryZone = checkoutZoneSelect?.value || 'Zone A — Ewet Housing / Shelter Afrique / Oron Rd';
+      const deliveryAddress = document.getElementById('checkout-address')?.value.trim();
+
+      if (!customerName || !customerPhone) {
+        alert('Please enter your name and phone number so our Uyo dispatch team can reach you.');
+        return;
+      }
+
+      checkoutBtn.disabled = true;
+      checkoutBtn.textContent = 'Submitting Order...';
+
+      try {
+        const res = await fetch(`${API_BASE}/api/orders`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            customerName,
+            customerPhone,
+            deliveryZone,
+            deliveryAddress,
+            items: cart
+          })
         });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Checkout failed');
 
-        const rxBadge = item.is_prescription_only
-          ? '<span style="display:inline-block;margin-left:6px;font-size:0.62rem;font-weight:800;padding:1px 6px;border-radius:999px;background:#FEF3C7;color:#92400E;">RX</span>'
-          : '';
+        const titleEl = document.getElementById('checkout-modal-title');
+        const descEl = document.getElementById('checkout-modal-desc');
+        const iconEl = document.getElementById('checkout-modal-icon');
 
-        row.innerHTML = `
-          <div class="cart-item-info">
-            <h5>${item.name}${rxBadge}</h5>
-            <p>₦${formattedPrice}</p>
-          </div>
-          <div style="display: flex; align-items: center;">
-            <div style="display: flex; align-items: center; gap: 0.5rem; background: rgba(216, 180, 226, 0.3); border-radius: 999px; padding: 2px 8px;">
-              <button class="qty-btn minus-btn" data-index="${index}" style="background: none; border: none; color: inherit; font-weight: bold; cursor: pointer; font-size: 1rem; padding: 0 4px;">&minus;</button>
-              <span style="font-weight: 800; font-family: monospace; font-size: 0.9rem; min-width: 1.2rem; text-align: center;">${item.quantity}</span>
-              <button class="qty-btn plus-btn" data-index="${index}" style="background: none; border: none; color: inherit; font-weight: bold; cursor: pointer; font-size: 1rem; padding: 0 4px;">&plus;</button>
-            </div>
-            <button class="remove-item-btn" data-index="${index}" title="Remove Item" style="margin-left: 0.75rem; background: none; border: none; color: #888; font-size: 1.2rem; cursor: pointer;">&times;</button>
-          </div>
-        `;
-        cartItemsContainer.appendChild(row);
-      });
+        if (data.requiresRxReview) {
+          if (iconEl) iconEl.style.background = '#F59E0B';
+          if (titleEl) titleEl.textContent = `Order ${data.orderNumber} — Pharmacist Review`;
+          if (descEl) descEl.textContent = 'Your bag includes a prescription medication. Our Uyo pharmacist is reviewing your order and will contact you before dispatch.';
+        } else {
+          if (iconEl) iconEl.style.background = '#22C55E';
+          if (titleEl) titleEl.textContent = `Order ${data.orderNumber} Confirmed!`;
+          if (descEl) descEl.textContent = `Total: ₦${Number(data.totalNgn).toLocaleString('en-NG')}. Your items are being packed by our Uyo pharmacy team for dispatch.`;
+        }
 
-      document.querySelectorAll('.minus-btn').forEach(btn => {
-        btn.addEventListener('click', (e) => {
-          const idx = e.target.getAttribute('data-index');
-          if (cart[idx].quantity > 1) {
-            cart[idx].quantity -= 1;
-          } else {
-            cart.splice(idx, 1);
-          }
-          localStorage.setItem('onestop_cart', JSON.stringify(cart));
-          renderCart();
-        });
-      });
-
-      document.querySelectorAll('.plus-btn').forEach(btn => {
-        btn.addEventListener('click', (e) => {
-          const idx = e.target.getAttribute('data-index');
-          cart[idx].quantity += 1;
-          localStorage.setItem('onestop_cart', JSON.stringify(cart));
-          renderCart();
-        });
-      });
-
-      document.querySelectorAll('.remove-item-btn').forEach(btn => {
-        btn.addEventListener('click', (e) => {
-          const idx = e.target.getAttribute('data-index');
-          cart.splice(idx, 1);
-          localStorage.setItem('onestop_cart', JSON.stringify(cart));
-          renderCart();
-        });
-      });
-    }
-    
-    if (cartTotalPrice) {
-      cartTotalPrice.textContent = `₦${totalValue.toLocaleString('en-NG', {
-        minimumFractionDigits: 2, 
-        maximumFractionDigits: 2
-      })}`;
-    }
+        cart = [];
+        localStorage.setItem('onestop_cart', JSON.stringify(cart));
+        renderCart();
+        cartDrawer.classList.remove('is-open');
+        checkoutModal.classList.add('show');
+        resetCheckoutStep();
+      } catch (err) {
+        alert(err.message || 'Could not submit order. Please try again.');
+      } finally {
+        checkoutBtn.disabled = false;
+        checkoutBtn.textContent = isCheckoutFormVisible ? 'Confirm Order' : 'Place Order';
+      }
+    });
   }
 
   renderCart();

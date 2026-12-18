@@ -83,7 +83,14 @@ body.main-app.light-theme #mobile-search-toggle svg { stroke: var(--color-purple
    STAGE & CARDS
    ========================================================= */
 .deck-stage { position: relative; width: 100vw; height: 100vh; padding-top: 80px; padding-bottom: 25px; padding-left: 1rem; padding-right: 1rem; display: flex; justify-content: center; align-items: flex-start; perspective: 1800px; box-sizing: border-box; overflow: hidden; }
-.deck-stage.deck-active { position: fixed; inset: 0; overflow: hidden; touch-action: none; }
+.deck-stage.deck-active {
+  position: fixed;
+  inset: 0;
+  padding-top: 80px;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
 .page-card { position: absolute; width: 94%; max-width: 1080px; height: calc(100vh - 130px); border-radius: 24px; box-shadow: 0 20px 45px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(255, 255, 255, 0.1); overflow: hidden; transition: transform 0.6s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.4s ease, box-shadow 0.6s ease, background-color 0.4s ease, border-color 0.4s ease; transform-origin: center top; }
 .card-frame { width: 100%; height: calc(100% - 50px); border: none; background: transparent; display: block; transition: background-color 0.4s ease; }
 .card-tab-header { height: 50px; padding: 0 1.5rem; display: flex; align-items: center; justify-content: space-between; cursor: pointer; border-bottom: 1px solid rgba(0, 0, 0, 0.08); transition: border-color 0.4s ease; }
