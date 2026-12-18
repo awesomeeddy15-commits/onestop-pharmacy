@@ -61,7 +61,7 @@
 
     async function loadLiveCatalog() {
       try {
-        const res = await fetch('http://localhost:3000/api/catalog');
+        const res = await fetch('https://onestop-pharmacy.vercel.app/api/catalog');
         if (!res.ok) return;
         const { products } = await res.json();
         if (!Array.isArray(products) || products.length === 0) return;
