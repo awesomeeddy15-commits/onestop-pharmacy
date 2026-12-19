@@ -46,12 +46,42 @@ const parseCsvLine = (line: string): string[] => {
   return result;
 };
 
+type ApiCatalogProduct = {
+  name: string;
+  category?: string;
+  stock?: number;
+  reorder_level?: number;
+  reorderLevel?: number;
+  unit_cost_ngn?: number;
+  unitCost?: number;
+  price_ngn?: number;
+  expiry_date?: string | null;
+  expiryDate?: string;
+};
+
+function mapApiProductToLocal(p: ApiCatalogProduct): Product {
+  return {
+    name: p.name,
+    category: p.category || "General",
+    stock: Number(p.stock ?? 0),
+    reorderLevel: Number(p.reorder_level ?? p.reorderLevel ?? 10),
+    unitCost: Number(
+      p.unit_cost_ngn ??
+        p.unitCost ??
+        (p.price_ngn ? Math.round(Number(p.price_ngn) / 1.35) : 0)
+    ),
+    expiryDate: (p.expiry_date || p.expiryDate || "").slice(0, 10),
+  };
+}
+
 export default function InventoryPage() {
   const [products, setProducts] = useState<Product[]>(() =>
     demoProducts.map((product) => ({ ...product }))
   );
   const [storageReady, setStorageReady] = useState(false);
   const [today, setToday] = useState<Date | null>(null);
+  const [syncing, setSyncing] = useState(false);
+  const [syncStatus, setSyncStatus] = useState<string>("");
 
   const [search, setSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("All");
@@ -64,6 +94,29 @@ export default function InventoryPage() {
   );
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const syncProductsToCloud = async (items: Product[], label = "inventory") => {
+    setSyncing(true);
+    try {
+      const res = await fetch("/api/catalog/import", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ products: items }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Cloud sync failed");
+      setSyncStatus(
+        `Synced ${data.importedCount} ${label} item(s) to cloud database.`
+      );
+      return true;
+    } catch (err) {
+      console.error("Cloud sync error:", err);
+      setSyncStatus("Saved locally only — cloud sync failed.");
+      return false;
+    } finally {
+      setSyncing(false);
+    }
+  };
 
   useEffect(() => {
     setToday(new Date());
@@ -78,19 +131,35 @@ export default function InventoryPage() {
       setShowForm(true);
     }
 
+    // 1. Hydrate immediately from localStorage so UI is fast
     try {
       const savedProducts = localStorage.getItem(STORAGE_KEY);
       if (savedProducts) {
         const parsedProducts = JSON.parse(savedProducts);
-        if (Array.isArray(parsedProducts)) {
+        if (Array.isArray(parsedProducts) && parsedProducts.length > 0) {
           setProducts(parsedProducts);
         }
       }
     } catch (error) {
       console.error("Could not load saved inventory:", error);
-    } finally {
-      setStorageReady(true);
     }
+
+    // 2. Pull live shared catalog from Supabase (/api/catalog)
+    fetch("/api/catalog")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data && Array.isArray(data.products) && data.products.length > 0) {
+          const mapped = data.products.map(mapApiProductToLocal);
+          setProducts(mapped);
+          try {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(mapped));
+          } catch {}
+        }
+      })
+      .catch((err) => console.error("Could not load live catalog:", err))
+      .finally(() => {
+        setStorageReady(true);
+      });
   }, []);
 
   useEffect(() => {
@@ -159,7 +228,7 @@ export default function InventoryPage() {
     setShowForm(true);
   };
 
-  const handleSaveProduct = (event: FormEvent<HTMLFormElement>) => {
+  const handleSaveProduct = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
     const trimmedName = form.name.trim();
@@ -209,9 +278,11 @@ export default function InventoryPage() {
 
     setShowForm(false);
     setEditingProduct(null);
+
+    await syncProductsToCloud([cleanedProduct], "product");
   };
 
-  const adjustStock = (product: Product) => {
+  const adjustStock = async (product: Product) => {
     const input = window.prompt(
       `Current stock: ${product.stock}\n\nEnter the quantity to ADD or REMOVE.\nUse a positive number to add stock.\nUse a negative number to remove stock.`
     );
@@ -232,11 +303,13 @@ export default function InventoryPage() {
       return;
     }
 
+    const updatedProduct: Product = { ...product, stock: newStock };
+
     setProducts((current) =>
-      current.map((p) =>
-        p.name === product.name ? { ...p, stock: newStock } : p
-      )
+      current.map((p) => (p.name === product.name ? updatedProduct : p))
     );
+
+    await syncProductsToCloud([updatedProduct], "stock adjustment");
   };
 
   const exportCSV = () => {
@@ -357,7 +430,16 @@ export default function InventoryPage() {
         return updated;
       });
 
-      alert(`${imported.length} product records imported successfully.`);
+      const ok = await syncProductsToCloud(imported, "CSV");
+      if (ok) {
+        alert(
+          `${imported.length} product records imported and synced to Supabase! They will now show on mobile too.`
+        );
+      } else {
+        alert(
+          `${imported.length} product records imported locally, but could not sync to the cloud database.`
+        );
+      }
     } catch {
       alert("Unable to read this CSV file.");
     } finally {
@@ -396,8 +478,13 @@ export default function InventoryPage() {
             </div>
 
             <div className="flex items-center gap-3">
-              <span className="hidden rounded-full bg-orange-50 px-3 py-1.5 text-xs font-medium text-orange-700 sm:inline-block">
-                DEMO MODE
+              {syncing && (
+                <span className="hidden rounded-full bg-purple-50 px-3 py-1.5 text-xs font-medium text-purple-700 sm:inline-block">
+                  SYNCING...
+                </span>
+              )}
+              <span className="hidden rounded-full bg-green-50 px-3 py-1.5 text-xs font-medium text-green-700 sm:inline-block">
+                CLOUD SYNC
               </span>
               <div className="flex h-10 w-10 items-center justify-center rounded-full bg-purple-100 font-semibold text-purple-700">
                 A
@@ -406,6 +493,19 @@ export default function InventoryPage() {
           </header>
 
           <div className="mx-auto max-w-[1500px] p-5 sm:p-8">
+            {syncStatus && (
+              <div className="mb-6 flex items-center justify-between rounded-xl border border-purple-100 bg-purple-50 px-4 py-3 text-xs font-medium text-purple-800">
+                <span>{syncStatus}</span>
+                <button
+                  type="button"
+                  onClick={() => setSyncStatus("")}
+                  className="ml-4 font-semibold text-purple-700 hover:underline"
+                >
+                  Dismiss
+                </button>
+              </div>
+            )}
+
             {/* PAGE INTRO */}
             <div className="mb-8 flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
               <div>
@@ -511,7 +611,8 @@ export default function InventoryPage() {
 
                   <button
                     onClick={() => fileInputRef.current?.click()}
-                    className="rounded-lg border border-gray-200 px-3 py-2 text-xs font-medium text-gray-600 hover:bg-gray-50"
+                    disabled={syncing}
+                    className="rounded-lg border border-gray-200 px-3 py-2 text-xs font-medium text-gray-600 hover:bg-gray-50 disabled:opacity-50"
                   >
                     ↑ Import CSV
                   </button>
@@ -738,13 +839,13 @@ export default function InventoryPage() {
                 {activeTab === "products"
                   ? filteredProducts.length
                   : expiringProducts.length}{" "}
-                records · Prototype v0.2
+                records · Prototype v0.3
               </div>
             </div>
 
             <footer className="mt-10 border-t border-gray-200 py-5 text-center text-xs text-gray-400">
               Deus Pharmacy Intelligence · A Deus Industries product ·
-              Prototype v0.2
+              Prototype v0.3
             </footer>
           </div>
         </section>
