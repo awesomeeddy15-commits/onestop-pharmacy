@@ -91,6 +91,7 @@ export async function POST(req: Request) {
       { ok: true, importedCount: formatted.length },
       { status: 200, headers: CORS_HEADERS }
     );
+    
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : "Failed to import CSV";
     return NextResponse.json({ error: message }, { status: 500, headers: CORS_HEADERS });
