@@ -1,749 +1,590 @@
-const API_BASE = 'https://onestop-pharmacy.vercel.app';
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=Montserrat:wght@500;600;700;800;900&display=swap');
 
-document.addEventListener('DOMContentLoaded', () => {
-  const container = document.getElementById('deck-container');
-  const menuBtn = document.getElementById('menu-toggle-btn');
-  const exploreBtn = document.getElementById('explore-btn');
-  const cards = Array.from(document.querySelectorAll('.page-card'));
-  let isDeckOpen = false;
-
-  function openDeck() {
-    isDeckOpen = true;
-    document.body.style.overflow = 'hidden';
-    document.documentElement.style.overflow = 'hidden';
-    if (menuBtn) menuBtn.classList.add('is-open');
-    if (container) {
-      container.classList.add('deck-active');
-      container.scrollTop = 0;
-    }
-  }
-
-  function closeDeck() {
-    isDeckOpen = false;
-    document.body.style.overflow = '';
-    document.documentElement.style.overflow = '';
-    if (menuBtn) menuBtn.classList.remove('is-open');
-    if (container) container.classList.remove('deck-active');
-  }
-
-  function toggleDeck() {
-    if (isDeckOpen) closeDeck();
-    else openDeck();
-  }
-
-  function selectCard(targetCard) {
-    if (!targetCard) return;
-    cards.forEach(card => card.classList.remove('is-selected'));
-    targetCard.classList.add('is-selected');
-    closeDeck();
-    
-    const pageId = targetCard.getAttribute('data-page');
-    if (pageId) window.location.hash = pageId;
-
-    // WebKit Iframe Scroll-Freeze Fix
-    const iframe = targetCard.querySelector('iframe');
-    if (iframe) {
-      iframe.style.visibility = 'hidden';
-      requestAnimationFrame(() => {
-        iframe.style.visibility = 'visible';
-        if (iframe.contentWindow) iframe.contentWindow.postMessage({ type: 'WAKE_UP' }, '*');
-      });
-    }
-  }
-
-  window.toggleDeck = toggleDeck;
-  window.navigateTo = function (pageName) {
-    const targetCard = document.querySelector(`[data-page="${pageName}"]`);
-    if (targetCard) selectCard(targetCard);
-  };
-
-  if (menuBtn) menuBtn.addEventListener('click', toggleDeck);
-  if (exploreBtn) exploreBtn.addEventListener('click', toggleDeck);
-
-  cards.forEach(card => {
-    card.addEventListener('click', () => {
-      if (isDeckOpen) selectCard(card);
-    });
-    const tabHeader = card.querySelector('.card-tab-header');
-    if (tabHeader) {
-      tabHeader.addEventListener('click', (e) => {
-        e.stopPropagation();
-        if (!isDeckOpen) openDeck();
-        else selectCard(card);
-      });
-    }
-  });
-
-  window.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') toggleDeck();
-  });
-
-  window.addEventListener('message', (e) => {
-    if (!e.data) return;
-    if (e.data.type === 'NAVIGATE') window.navigateTo(e.data.page);
-    else if (e.data.type === 'OPEN_STACK') openDeck();
-  });
-
-  // Make the logo navigate back to home
-  const logoWrap = document.querySelector('.logo-wrap');
-  if (logoWrap) {
-    logoWrap.addEventListener('click', () => {
-      window.navigateTo('home');
-    });
-  }
-
-  // --- THEME CONTROLLER ---
-  const themeToggleBtn = document.getElementById('theme-toggle-btn');
-  const sunIcon = document.getElementById('theme-sun-icon');
-  const moonIcon = document.getElementById('theme-moon-icon');
-
-  function setTheme(theme) {
-    const isLight = (theme === 'light');
-    if (isLight) {
-      document.body.classList.add('light-theme');
-    } else {
-      document.body.classList.remove('light-theme');
-    }
-
-    if (sunIcon) sunIcon.style.display = isLight ? 'none' : 'block';
-    if (moonIcon) moonIcon.style.display = isLight ? 'block' : 'none';
-
-    document.querySelectorAll('.card-frame').forEach(frame => {
-      try {
-        if (frame.contentDocument) {
-          if (isLight) {
-            frame.contentDocument.body.classList.add('light-theme');
-            frame.contentDocument.documentElement.classList.add('light-theme');
-          } else {
-            frame.contentDocument.body.classList.remove('light-theme');
-            frame.contentDocument.documentElement.classList.remove('light-theme');
-          }
-        }
-      } catch(err) {} 
-      if (frame.contentWindow) {
-        frame.contentWindow.postMessage({ type: 'THEME_CHANGE', theme: theme }, '*');
-      }
-    });
-
-    localStorage.setItem('onestop_theme', theme);
-  }
-
-  const savedTheme = localStorage.getItem('onestop_theme') || 'dark';
-  setTheme(savedTheme);
-
-  if (themeToggleBtn) {
-    themeToggleBtn.addEventListener('click', () => {
-      const isCurrentlyLight = document.body.classList.contains('light-theme');
-      setTheme(isCurrentlyLight ? 'dark' : 'light');
-    });
-  }
-
-  const initialHash = window.location.hash.replace('#', '');
-  const matchedCard = cards.find(c => c.getAttribute('data-page') === initialHash);
-  if (matchedCard) selectCard(matchedCard);
-  else {
-    const homeCard = document.querySelector('[data-page="home"]');
-    if (homeCard) selectCard(homeCard);
-  }
-});
-
-// --- CART CONTROLLER ---
-document.addEventListener('DOMContentLoaded', () => {
-  let cart = JSON.parse(localStorage.getItem('onestop_cart')) || [];
-  const cartBadge = document.getElementById('cart-badge');
-  const cartWidget = document.getElementById('cart-widget');
-  const cartDrawer = document.getElementById('cart-drawer');
-  const closeCartBtn = document.getElementById('close-cart-btn');
-  const cartItemsContainer = document.getElementById('cart-items-container');
-  const cartTotalPrice = document.getElementById('cart-total-price');
-
-  const checkoutZoneSelect = document.getElementById('checkout-zone');
-  const checkoutBtn = document.getElementById('checkout-btn');
-  const checkoutModal = document.getElementById('checkout-modal');
-  const closeCheckoutModal = document.getElementById('close-checkout-modal');
-
-  // Keep "Place Order" button visible; reveal delivery form only after clicking it
-  const checkoutFormWrapper =
-    document.getElementById('checkout-form-step') ||
-    document.getElementById('checkout-name')?.closest('form') ||
-    document.getElementById('checkout-name')?.parentElement?.parentElement;
-
-  let isCheckoutFormVisible = false;
-
-  function resetCheckoutStep() {
-    isCheckoutFormVisible = false;
-    if (checkoutFormWrapper) checkoutFormWrapper.style.display = 'none';
-    if (checkoutBtn) {
-      checkoutBtn.style.display = 'block';
-      checkoutBtn.textContent = 'Place Order';
-    }
-  }
-
-  resetCheckoutStep();
-
-  function renderCart() {
-    if (!cartItemsContainer) return;
-    
-    const totalItems = cart.reduce((sum, item) => sum + item.quantity, 0);
-    const subtotalValue = cart.reduce((sum, item) => sum + (item.price * item.quantity), 0);
-    const selectedOption = checkoutZoneSelect?.options[checkoutZoneSelect.selectedIndex];
-    const deliveryFee = totalItems > 0 ? Number(selectedOption?.getAttribute('data-fee') || 0) : 0;
-    const totalValue = subtotalValue + deliveryFee;
-    
-    if (totalItems > 0) {
-      cartBadge.textContent = totalItems;
-      cartBadge.style.display = 'flex';
-    } else {
-      cartBadge.style.display = 'none';
-    }
-
-    cartItemsContainer.innerHTML = '';
-    if (cart.length === 0) {
-      cartItemsContainer.innerHTML = '<p style="text-align: center; margin-top: 2rem; opacity: 0.6; font-size: 0.85rem;">Your bag is currently empty.</p>';
-      resetCheckoutStep();
-    } else {
-      cart.forEach((item, index) => {
-        const row = document.createElement('div');
-        row.className = 'cart-item-row';
-        
-        const formattedPrice = (item.price * item.quantity).toLocaleString('en-NG', {
-          minimumFractionDigits: 2, 
-          maximumFractionDigits: 2
-        });
-
-        const rxBadge = item.is_prescription_only
-          ? '<span style="display:inline-block;margin-left:6px;font-size:0.62rem;font-weight:800;padding:1px 6px;border-radius:999px;background:#FEF3C7;color:#92400E;">RX</span>'
-          : '';
-
-        row.innerHTML = `
-          <div class="cart-item-info">
-            <h5>${item.name}${rxBadge}</h5>
-            <p>₦${formattedPrice}</p>
-          </div>
-          <div style="display: flex; align-items: center;">
-            <div style="display: flex; align-items: center; gap: 0.5rem; background: rgba(216, 180, 226, 0.3); border-radius: 999px; padding: 2px 8px;">
-              <button class="qty-btn minus-btn" data-index="${index}" style="background: none; border: none; color: inherit; font-weight: bold; cursor: pointer; font-size: 1rem; padding: 0 4px;">&minus;</button>
-              <span style="font-weight: 800; font-family: monospace; font-size: 0.9rem; min-width: 1.2rem; text-align: center;">${item.quantity}</span>
-              <button class="qty-btn plus-btn" data-index="${index}" style="background: none; border: none; color: inherit; font-weight: bold; cursor: pointer; font-size: 1rem; padding: 0 4px;">&plus;</button>
-            </div>
-            <button class="remove-item-btn" data-index="${index}" title="Remove Item" style="margin-left: 0.75rem; background: none; border: none; color: #888; font-size: 1.2rem; cursor: pointer;">&times;</button>
-          </div>
-        `;
-        cartItemsContainer.appendChild(row);
-      });
-
-      document.querySelectorAll('.minus-btn').forEach(btn => {
-        btn.addEventListener('click', (e) => {
-          const idx = e.target.getAttribute('data-index');
-          if (cart[idx].quantity > 1) {
-            cart[idx].quantity -= 1;
-          } else {
-            cart.splice(idx, 1);
-          }
-          localStorage.setItem('onestop_cart', JSON.stringify(cart));
-          renderCart();
-        });
-      });
-
-      document.querySelectorAll('.plus-btn').forEach(btn => {
-        btn.addEventListener('click', (e) => {
-          const idx = e.target.getAttribute('data-index');
-          cart[idx].quantity += 1;
-          localStorage.setItem('onestop_cart', JSON.stringify(cart));
-          renderCart();
-        });
-      });
-
-      document.querySelectorAll('.remove-item-btn').forEach(btn => {
-        btn.addEventListener('click', (e) => {
-          const idx = e.target.getAttribute('data-index');
-          cart.splice(idx, 1);
-          localStorage.setItem('onestop_cart', JSON.stringify(cart));
-          renderCart();
-        });
-      });
-    }
-    
-    if (cartTotalPrice) {
-      cartTotalPrice.textContent = `₦${totalValue.toLocaleString('en-NG', {
-        minimumFractionDigits: 2, 
-        maximumFractionDigits: 2
-      })}`;
-    }
-  }
-
-  renderCart();
-  if (checkoutZoneSelect) checkoutZoneSelect.addEventListener('change', renderCart);
-
-  window.addEventListener('message', (e) => {
-    if (e.data && e.data.type === 'ADD_TO_CART') {
-      const incomingItem = e.data.item;
-      const existingItem = cart.find(i => i.id === incomingItem.id || i.name === incomingItem.name);
-      if (existingItem) existingItem.quantity += 1;
-      else cart.push({ ...incomingItem, quantity: 1 });
-      
-      localStorage.setItem('onestop_cart', JSON.stringify(cart));
-      cartBadge.classList.add('pop');
-      setTimeout(() => cartBadge.classList.remove('pop'), 200);
-      renderCart();
-    }
-  });
-
-  if (cartWidget) cartWidget.addEventListener('click', () => cartDrawer.classList.add('is-open'));
-  if (closeCartBtn) {
-    closeCartBtn.addEventListener('click', () => {
-      cartDrawer.classList.remove('is-open');
-      resetCheckoutStep();
-    });
-  }
-
-  if (checkoutBtn) {
-    checkoutBtn.addEventListener('click', async () => {
-      if (cart.length === 0) return;
-
-      // Step 1: First click on "Place Order" reveals the delivery form
-      if (!isCheckoutFormVisible && checkoutFormWrapper) {
-        checkoutFormWrapper.style.display = 'block';
-        checkoutFormWrapper.scrollIntoView({ behavior: 'smooth', block: 'end' });
-        isCheckoutFormVisible = true;
-        checkoutBtn.textContent = 'Confirm Order';
-        return;
-      }
-
-      // Step 2: Form is visible — validate and submit to Vercel
-      const customerName = document.getElementById('checkout-name')?.value.trim();
-      const customerPhone = document.getElementById('checkout-phone')?.value.trim();
-      const deliveryZone = checkoutZoneSelect?.value || 'Zone A — Ewet Housing / Shelter Afrique / Oron Rd';
-      const deliveryAddress = document.getElementById('checkout-address')?.value.trim();
-
-      if (!customerName || !customerPhone) {
-        alert('Please enter your name and phone number so our Uyo dispatch team can reach you.');
-        return;
-      }
-
-      checkoutBtn.disabled = true;
-      checkoutBtn.textContent = 'Submitting Order...';
-
-      try {
-        const res = await fetch(`${API_BASE}/api/orders`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            customerName,
-            customerPhone,
-            deliveryZone,
-            deliveryAddress,
-            items: cart
-          })
-        });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || 'Checkout failed');
-
-        const titleEl = document.getElementById('checkout-modal-title');
-        const descEl = document.getElementById('checkout-modal-desc');
-        const iconEl = document.getElementById('checkout-modal-icon');
-
-        if (data.requiresRxReview) {
-          if (iconEl) iconEl.style.background = '#F59E0B';
-          if (titleEl) titleEl.textContent = `Order ${data.orderNumber} — Pharmacist Review`;
-          if (descEl) descEl.textContent = 'Your bag includes a prescription medication. Our Uyo pharmacist is reviewing your order and will contact you on WhatsApp/phone before dispatch.';
-        } else {
-          if (iconEl) iconEl.style.background = '#22C55E';
-          if (titleEl) titleEl.textContent = `Order ${data.orderNumber} Confirmed!`;
-          if (descEl) descEl.textContent = `Total: ₦${Number(data.totalNgn).toLocaleString('en-NG')}. Your items are being packed by our Uyo pharmacy team for dispatch.`;
-        }
-
-        cart = [];
-        localStorage.setItem('onestop_cart', JSON.stringify(cart));
-        renderCart();
-        cartDrawer.classList.remove('is-open');
-        checkoutModal.classList.add('show');
-        resetCheckoutStep();
-      } catch (err) {
-        alert(err.message || 'Could not submit order. Please ensure the backend server is running.');
-      } finally {
-        checkoutBtn.disabled = false;
-        checkoutBtn.textContent = isCheckoutFormVisible ? 'Confirm Order' : 'Place Order';
-      }
-    });
-  }
-
-  if (closeCheckoutModal) {
-    closeCheckoutModal.addEventListener('click', () => checkoutModal.classList.remove('show'));
-  }
-});
-
-// --- MOBILE SEARCH PANEL LOGIC ---
-document.addEventListener('DOMContentLoaded', () => {
-  const mobileSearchToggle = document.getElementById('mobile-search-toggle');
-  const mobileSearchPanel = document.getElementById('mobile-search-panel');
-  const mobileSearchInput = document.getElementById('mobileSearchInput');
-
-  if (mobileSearchToggle && mobileSearchPanel) {
-    mobileSearchToggle.addEventListener('click', () => {
-      mobileSearchPanel.classList.toggle('is-open');
-      if (mobileSearchPanel.classList.contains('is-open')) {
-        mobileSearchInput.focus();
-      }
-    });
-  }
-
-  if (mobileSearchInput) {
-    mobileSearchInput.addEventListener('input', (e) => {
-      const query = e.target.value.toLowerCase();
-      const iframes = document.querySelectorAll('.card-frame');
-      iframes.forEach(iframe => {
-        if (iframe.contentWindow) {
-          iframe.contentWindow.postMessage({ type: 'SEARCH', query: query }, '*');
-        }
-      });
-    });
-  }
-});
-
-// ==========================================
-// GLOBAL SEARCH OVERLAY LOGIC (HYDRATED FROM SUPABASE)
-// ==========================================
-const searchIndex = [
-  { type: 'product', id: "hydrating-barrier-cream", category: "Skincare", name: "Hydrating Barrier Cream", desc: "Moisturizes and calms dry, sensitive skin.", price: 4600, is_prescription_only: false },
-  { type: 'product', id: "daily-vitamin-c-zinc", category: "Immunity", name: "Daily Vitamin C & Zinc", desc: "High absorption everyday immunity support.", price: 18000, is_prescription_only: false },
-  { type: 'product', id: "night-sleep-support", category: "Sleep & Rest", name: "Night Sleep Support", desc: "Natural herbal formula for peaceful sleep.", price: 22000, is_prescription_only: false },
-  { type: 'product', id: "omega-3-fish-oil", category: "Heart Health", name: "Omega-3 Fish Oil", desc: "Triple strength EPA/DHA for brain and heart.", price: 28200, is_prescription_only: false },
-  { type: 'product', id: "digestive-enzymes", category: "Gut Health", name: "Digestive Enzymes", desc: "Breaks down complex foods to ease bloating.", price: 26000, is_prescription_only: false },
-  { type: 'page', id: "consult-pharmacist", category: "Service", name: "Talk to a Pharmacist", desc: "Free medication advice and clinical consults.", target: "consultation" },
-  { type: 'page', id: "upload-prescription", category: "Service", name: "Upload a Prescription", desc: "Send photos or documents for easy refills.", target: "dispensary" }
-];
-
-fetch(`${API_BASE}/api/catalog`)
-  .then(r => r.ok ? r.json() : null)
-  .then(data => {
-    if (!data || !Array.isArray(data.products)) return;
-    const liveProducts = data.products.map(p => ({
-      type: 'product',
-      id: p.id,
-      slug: p.slug,
-      category: p.category,
-      name: p.name,
-      desc: `${p.description || ''} (${p.stock_status})`,
-      price: Number(p.price_ngn),
-      is_prescription_only: Boolean(p.is_prescription_only)
-    }));
-    const serviceEntries = searchIndex.filter(i => i.type === 'page');
-    searchIndex.splice(0, searchIndex.length, ...liveProducts, ...serviceEntries);
-  })
-  .catch(() => {});
-
-const desktopSearchInput = document.getElementById('searchInput');
-const mobileSearchInput = document.getElementById('mobileSearchInput');
-const searchOverlay = document.getElementById('search-overlay');
-const searchResultsContainer = document.getElementById('search-results-container');
-const closeSearchBtn = document.getElementById('close-search-btn');
-
-function closeSearchUI() {
-  if (searchOverlay) searchOverlay.style.display = 'none';
-  
-  if (desktopSearchInput) {
-    desktopSearchInput.value = '';
-    desktopSearchInput.blur();
-    const desktopWrap = desktopSearchInput.closest('.header-search-wrap');
-    const desktopBox = desktopSearchInput.closest('.header-search-box');
-    if (desktopWrap) desktopWrap.classList.remove('active', 'show', 'open', 'is-open');
-    if (desktopBox) desktopBox.classList.remove('active', 'show', 'open', 'is-open');
-  }
-  
-  if (mobileSearchInput) {
-    mobileSearchInput.value = '';
-    mobileSearchInput.blur();
-  }
-  
-  const mobilePanel = document.getElementById('mobile-search-panel');
-  if (mobilePanel) {
-    mobilePanel.classList.remove('show', 'active', 'open', 'is-open'); 
-    mobilePanel.style.display = ''; 
-  }
+:root {
+  --color-dark: #11051F;
+  --color-purple: #1D0A35;
+  --color-deep: #280E48;
+  --color-lilac: #D8B4E2;
+  --color-light-lilac: #F3EBF7;
+  --color-white: #FFFFFF;
 }
 
-function handleLiveSearch(query) {
-  const q = query.toLowerCase().trim();
-  
-  if (q.length === 0) {
-    searchOverlay.style.display = 'none';
-    return;
-  }
+* { box-sizing: border-box; margin: 0; padding: 0; }
 
-  const results = searchIndex.filter(item => 
-    item.name.toLowerCase().includes(q) || 
-    item.category.toLowerCase().includes(q) ||
-    item.desc.toLowerCase().includes(q)
-  );
+body { font-family: 'Inter', sans-serif; }
+h1, h2, h3, h4, .font-heading { font-family: 'Montserrat', sans-serif; }
 
-  if (results.length > 0) {
-    searchResultsContainer.innerHTML = results.map(item => {
-      if (item.type === 'product') {
-        const safeName = item.name.replace(/'/g, "\\'");
-        return `
-          <div class="search-result-item" style="cursor: pointer;" onclick="navFromSearch('apothecary', '${safeName}')">
-            <div class="search-result-info">
-              <span style="font-size: 0.65rem; font-weight: 700; color: #777; text-transform: uppercase;">${item.category}</span>
-              <h4 style="color: inherit; margin: 0.2rem 0;">${item.name}</h4>
-              <p style="margin: 0; font-size: 0.8rem; color: #666;">${item.desc}</p>
-            </div>
-            <div class="search-result-action">
-              <span style="font-weight: 800; font-size: 1rem;">₦${item.price.toLocaleString('en-NG', {minimumFractionDigits: 2, maximumFractionDigits: 2})}</span>
-              <button class="btn-pill btn-primary" style="padding: 0.4rem 0.9rem; font-size: 0.7rem; border-radius: 999px;" 
-                      onclick="event.stopPropagation(); addFromSearch('${item.id}', '${safeName}', ${item.price}, ${Boolean(item.is_prescription_only)}, this)">
-                ADD
-              </button>
-            </div>
-          </div>
-        `;
-      } else {
-        return `
-          <div class="search-result-item" style="cursor: pointer;" onclick="navFromSearch('${item.target}')">
-            <div class="search-result-info">
-              <span style="font-size: 0.65rem; font-weight: 700; color: #777; text-transform: uppercase;">${item.category}</span>
-              <h4 style="color: inherit; margin: 0.2rem 0;">${item.name}</h4>
-              <p style="margin: 0; font-size: 0.8rem; color: #666;">${item.desc}</p>
-            </div>
-            <div class="search-result-action">
-              <button class="btn-pill" style="padding: 0.4rem 0.9rem; font-size: 0.7rem; border-radius: 999px; background: transparent; border: 1.5px solid #1D0A35; color: #1D0A35; font-weight: 700;">
-                OPEN &rarr;
-              </button>
-            </div>
-          </div>
-        `;
-      }
-    }).join('');
-  } else {
-    searchResultsContainer.innerHTML = `
-      <div style="padding: 1.5rem; text-align: center; color: #666; font-size: 0.88rem;">
-        <p style="margin-bottom: 0.75rem;">"${query}" is not listed in our online catalog yet.</p>
-        <button class="btn-pill btn-primary" style="padding: 0.45rem 1rem; font-size: 0.75rem;" onclick="navFromSearch('dispensary')">
-          Upload Prescription / Request from Uyo Desk &rarr;
-        </button>
-      </div>`;
-  }
-  
-  searchOverlay.style.display = 'flex';
+body.main-app {
+  background-color: var(--color-dark);
+  color: var(--color-white);
+  overflow: hidden;
+  height: 100vh; width: 100vw;
+  transition: background-color 0.4s ease, color 0.4s ease;
 }
 
-window.addFromSearch = function(id, name, price, isPrescriptionOnly, btnEl) {
-  btnEl.innerText = '✓ ADDED';
-  btnEl.style.background = '#22C55E';
-  btnEl.style.color = '#FFF';
-  btnEl.style.border = 'none';
+/* =========================================================
+   HEADER & NAVIGATION
+   ========================================================= */
+.site-header {
+  position: fixed; top: 0; left: 0; right: 0; height: 75px; z-index: 1000;
+  display: flex; align-items: center; justify-content: space-between; padding: 0 1.5rem;
+  background: rgba(29, 10, 53, 0.55);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  backdrop-filter: blur(20px) saturate(180%);
+  border-bottom: 1px solid rgba(216, 180, 226, 0.25);
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.25);
+  gap: 0.75rem;
+  transition: background 0.4s ease, border-color 0.4s ease, box-shadow 0.4s ease;
+}
 
-  window.postMessage({
-    type: 'ADD_TO_CART',
-    item: { id, name, price, is_prescription_only: isPrescriptionOnly }
-  }, '*');
-  setTimeout(() => closeSearchUI(), 800);
-};
+.logo-wrap { display: flex; align-items: center; gap: 0.5rem; cursor: pointer; flex-shrink: 0; }
+.brand-logo { height: 38px; width: auto; object-fit: contain; }
 
-window.navFromSearch = function(targetPage, itemName = null) {
-  if (window.navigateTo) window.navigateTo(targetPage);
+/* CSS Logo Swapping based on Theme */
+body.main-app .logo-default { display: block; }
+body.main-app .logo-alt { display: none; }
+body.main-app.light-theme .logo-default { display: none; }
+body.main-app.light-theme .logo-alt { display: block; }
 
-  if (itemName) {
-    const targetCard = document.querySelector(`.page-card[data-page="${targetPage}"]`);
-    const iframe = targetCard ? targetCard.querySelector('.card-frame') : null;
-    setTimeout(() => {
-      if (iframe && iframe.contentWindow) {
-        iframe.contentWindow.postMessage({ type: 'SCROLL_TO_ITEM', itemName: itemName }, '*');
-      }
-    }, 300);
-  }
+/* Desktop Search Bar */
+.header-search-wrap { flex: 1; max-width: 440px; min-width: 130px; margin: 0 0.5rem; }
+.header-search-box { display: flex; align-items: center; background: rgba(255, 255, 255, 0.1); border: 1px solid rgba(216, 180, 226, 0.3); border-radius: 9999px; padding: 0.25rem 0.35rem 0.25rem 0.75rem; transition: all 0.3s ease; }
+.header-search-box:focus-within { background: rgba(255, 255, 255, 0.18); border-color: var(--color-lilac); box-shadow: 0 0 16px rgba(216, 180, 226, 0.35); }
+.search-icon { width: 15px; height: 15px; stroke: var(--color-lilac); opacity: 0.9; flex-shrink: 0; margin-right: 0.4rem; transition: stroke 0.4s ease; }
+.header-search-box input { flex: 1; width: 100%; background: transparent; border: none; outline: none; color: var(--color-white); font-family: 'Inter', sans-serif; font-size: 0.82rem; min-width: 40px; transition: color 0.4s ease; }
+.header-search-box input::placeholder { color: rgba(216, 180, 226, 0.6); font-size: 0.78rem; transition: color 0.4s ease; }
+
+/* Desktop Search Button Styled */
+.header-search-box button { background: var(--color-purple); color: var(--color-white); border: none; padding: 0.45rem 1.2rem; border-radius: 9999px; font-weight: 700; font-size: 0.7rem; font-family: 'Montserrat', sans-serif; letter-spacing: 0.05em; cursor: pointer; margin-left: 0.5rem; transition: all 0.3s ease; text-transform: uppercase; }
+.header-search-box button:hover { opacity: 0.8; }
+body.main-app.light-theme .header-search-box button { background: var(--color-lilac); color: var(--color-purple); }
+
+/* Nav Actions & Buttons */
+.nav-actions { display: flex; align-items: center; flex-shrink: 0; }
+.btn-icon-toggle { width: 42px; height: 42px; border-radius: 50%; border: 1px solid rgba(216, 180, 226, 0.3); background: rgba(216, 180, 226, 0.1); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; cursor: pointer; transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1); padding: 0; }
+.btn-icon-toggle:hover { background: var(--color-lilac); border-color: var(--color-lilac); box-shadow: 0 0 14px rgba(216, 180, 226, 0.25); }
+.btn-icon-toggle .bar { display: block; width: 17px; height: 2px; background-color: var(--color-white); border-radius: 2px; transition: transform 0.3s ease, opacity 0.3s ease, background-color 0.4s ease; }
+.btn-icon-toggle:hover .bar { background-color: var(--color-purple); }
+.btn-icon-toggle.is-open { background: var(--color-lilac); border-color: var(--color-lilac); }
+.btn-icon-toggle.is-open .bar { background-color: var(--color-purple); }
+.btn-icon-toggle.is-open .bar-1 { transform: translateY(6px) rotate(45deg); }
+.btn-icon-toggle.is-open .bar-2 { opacity: 0; transform: scaleX(0); }
+.btn-icon-toggle.is-open .bar-3 { transform: translateY(-6px) rotate(-45deg); }
+
+/* Slide-Down Mobile Search Panel */
+.mobile-only { display: none !important; }
+.mobile-search-panel { position: absolute; top: 100%; left: 0; width: 100%; padding: 1rem 1.2rem; background: rgba(17, 5, 31, 0.95); -webkit-backdrop-filter: blur(25px); backdrop-filter: blur(25px); border-bottom: 1px solid rgba(216, 180, 226, 0.2); transform: translateY(-100%); opacity: 0; pointer-events: none; transition: all 0.4s cubic-bezier(0.16, 1, 0.3, 1); z-index: -1; box-sizing: border-box; }
+.mobile-search-panel.is-open { transform: translateY(0); opacity: 1; pointer-events: auto; }
+body.main-app.light-theme .mobile-search-panel { background: rgba(247, 243, 250, 0.95); border-bottom-color: rgba(29, 10, 53, 0.15); }
+#mobile-search-toggle svg { stroke: var(--color-white); }
+body.main-app.light-theme #mobile-search-toggle svg { stroke: var(--color-purple); }
+
+/* =========================================================
+   STAGE & CARDS
+   ========================================================= */
+.deck-stage { position: relative; width: 100vw; height: 100vh; padding-top: 80px; padding-bottom: 25px; padding-left: 1rem; padding-right: 1rem; display: flex; justify-content: center; align-items: flex-start; perspective: 1800px; box-sizing: border-box; overflow: hidden; }
+.deck-stage.deck-active {
+  position: fixed;
+  inset: 0;
+  padding-top: 80px;
+  padding-bottom: 220px;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
+.page-card { position: absolute; width: 94%; max-width: 1080px; height: calc(100vh - 130px); border-radius: 24px; box-shadow: 0 20px 45px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(255, 255, 255, 0.1); overflow: hidden; transition: transform 0.6s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.4s ease, box-shadow 0.6s ease, background-color 0.4s ease, border-color 0.4s ease; transform-origin: center top; }
+.card-frame { width: 100%; height: calc(100% - 50px); border: none; background: transparent; display: block; transition: background-color 0.4s ease; }
+.card-tab-header { height: 50px; padding: 0 1.5rem; display: flex; align-items: center; justify-content: space-between; cursor: pointer; border-bottom: 1px solid rgba(0, 0, 0, 0.08); transition: border-color 0.4s ease; }
+.card-tab-header.dark { border-bottom: 1px solid rgba(255, 255, 255, 0.1); }
+.tab-index { font-family: monospace; font-size: 0.72rem; letter-spacing: 0.12em; font-weight: 700; transition: color 0.4s ease; }
+.tab-title { font-size: 0.72rem; letter-spacing: 0.1em; text-transform: uppercase; font-weight: 700; transition: color 0.4s ease; }
+
+.deck-stage:not(.deck-active) .page-card { pointer-events: none; opacity: 0; transform: translateY(60px) scale(0.92); }
+.deck-stage:not(.deck-active) .page-card.is-selected { pointer-events: auto !important; opacity: 1 !important; z-index: 50 !important; transform: translateY(0) scale(1) !important; }
+.deck-stage:not(.deck-active) .page-card.is-selected .card-frame { pointer-events: auto !important; }
+
+.deck-stage.deck-active .page-card { pointer-events: auto !important; cursor: pointer; }
+.deck-stage.deck-active .card-frame { pointer-events: none !important; }
+.deck-stage.deck-active .page-card[data-index="0"] { z-index: 10; transform: translateY(0px) translateZ(-150px) scale(0.89); }
+.deck-stage.deck-active .page-card[data-index="1"] { z-index: 20; transform: translateY(60px) translateZ(-100px) scale(0.92); }
+.deck-stage.deck-active .page-card[data-index="2"] { z-index: 30; transform: translateY(120px) translateZ(-50px) scale(0.95); }
+.deck-stage.deck-active .page-card[data-index="3"] { z-index: 40; transform: translateY(180px) translateZ(0px) scale(0.98); }
+.deck-stage.deck-active .page-card:hover { filter: brightness(1.06); }
+
+/* Home Content */
+.home-content { padding: 3rem 2.5rem; display: flex; flex-direction: column; justify-content: space-between; height: calc(100% - 50px); overflow-y: auto; }
+.motto-tag { display: inline-block; padding: 0.4rem 1rem; border-radius: 9999px; background: rgba(216, 180, 226, 0.12); border: 1px solid rgba(216, 180, 226, 0.3); font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.12em; color: var(--color-lilac); margin-bottom: 1.5rem; transition: background-color 0.4s ease, border-color 0.4s ease, color 0.4s ease; }
+.hero-heading { font-size: clamp(2rem, 4.2vw, 3.8rem); font-weight: 900; line-height: 1.1; letter-spacing: -0.02em; max-width: 850px; transition: color 0.4s ease; }
+.hero-subtext { margin-top: 1.2rem; font-size: 1rem; color: rgba(255, 255, 255, 0.75); max-width: 580px; font-weight: 300; line-height: 1.6; transition: color 0.4s ease; }
+.hero-actions { display: flex; gap: 1rem; margin-top: 2rem; }
+.btn-pill { padding: 0.65rem 1.4rem; border-radius: 9999px; border: 1px solid rgba(216, 180, 226, 0.35); background: rgba(216, 180, 226, 0.1); color: var(--color-white); font-family: 'Montserrat', sans-serif; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; cursor: pointer; transition: all 0.25s ease; }
+.btn-primary { background: var(--color-lilac) !important; color: var(--color-purple) !important; padding: 0.85rem 1.8rem; font-size: 0.78rem; }
+.btn-primary:hover { background: var(--color-white) !important; }
+.home-content footer, .home-content footer div { transition: color 0.4s ease, border-color 0.4s ease; }
+
+::-webkit-scrollbar { width: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: rgba(216, 180, 226, 0.3); border-radius: 9999px; }
+::-webkit-scrollbar-thumb:hover { background: rgba(216, 180, 226, 0.6); }
+
+/* =========================================================
+   DARK THEME (DEFAULT) CARD COLORS
+   ========================================================= */
+body:not(.light-theme) .page-card[data-page="home"] { background-color: #1D0A35 !important; color: #FFFFFF !important; border: 1px solid rgba(216, 180, 226, 0.3) !important; }
+body:not(.light-theme) .page-card[data-page="home"] .tab-index { color: #D8B4E2 !important; }
+body:not(.light-theme) .page-card[data-page="home"] .tab-title { color: rgba(255, 255, 255, 0.65) !important; }
+
+body:not(.light-theme) .page-card[data-page="consultation"] { background-color: #D8B4E2 !important; color: #1D0A35 !important; border: 1px solid rgba(255, 255, 255, 0.4) !important; }
+body:not(.light-theme) .page-card[data-page="consultation"] .tab-index { color: #1D0A35 !important; }
+body:not(.light-theme) .page-card[data-page="consultation"] .tab-title { color: rgba(29, 10, 53, 0.7) !important; }
+
+body:not(.light-theme) .page-card[data-page="apothecary"] { background-color: #F3EBF7 !important; color: #1D0A35 !important; border: 1px solid rgba(216, 180, 226, 0.5) !important; }
+body:not(.light-theme) .page-card[data-page="apothecary"] .tab-index { color: #1D0A35 !important; }
+body:not(.light-theme) .page-card[data-page="apothecary"] .tab-title { color: rgba(29, 10, 53, 0.7) !important; }
+
+body:not(.light-theme) .page-card[data-page="dispensary"] { background-color: #FFFFFF !important; color: #1D0A35 !important; border: 1px solid rgba(0, 0, 0, 0.08) !important; }
+body:not(.light-theme) .page-card[data-page="dispensary"] .tab-index { color: #1D0A35 !important; }
+body:not(.light-theme) .page-card[data-page="dispensary"] .tab-title { color: rgba(29, 10, 53, 0.6) !important; }
+
+/* =========================================================
+   LIGHT THEME OVERRIDES
+   ========================================================= */
+body.main-app.light-theme { background-color: #F7F3FA !important; color: #1D0A35 !important; }
+body.main-app.light-theme .site-header { background: rgba(255, 255, 255, 0.75) !important; border-bottom: 1px solid rgba(29, 10, 53, 0.12) !important; box-shadow: 0 8px 30px rgba(29, 10, 53, 0.06) !important; }
+body.main-app.light-theme .header-search-box { background: rgba(29, 10, 53, 0.05) !important; border-color: rgba(29, 10, 53, 0.2) !important; }
+body.main-app.light-theme .header-search-box input { color: #1D0A35 !important; }
+body.main-app.light-theme .header-search-box input::placeholder { color: rgba(29, 10, 53, 0.5) !important; }
+body.main-app.light-theme .search-icon { stroke: #1D0A35 !important; }
+body.main-app.light-theme .btn-icon-toggle { background: rgba(29, 10, 53, 0.06) !important; border-color: rgba(29, 10, 53, 0.2) !important; }
+body.main-app.light-theme .btn-icon-toggle .bar { background-color: #1D0A35 !important; }
+
+/* Card Colors - Light Theme */
+body.light-theme .page-card[data-page="home"] { background-color: #FFFFFF !important; color: #1D0A35 !important; border: 1px solid rgba(29, 10, 53, 0.12) !important; box-shadow: 0 20px 45px rgba(29, 10, 53, 0.08) !important; }
+body.light-theme .page-card[data-page="home"] .card-tab-header { border-bottom: 1px solid rgba(29, 10, 53, 0.08) !important; }
+body.light-theme .page-card[data-page="home"] .tab-index { color: #1D0A35 !important; }
+body.light-theme .page-card[data-page="home"] .tab-title { color: rgba(29, 10, 53, 0.6) !important; }
+body.light-theme .page-card[data-page="home"] .hero-heading { color: #1D0A35 !important; }
+body.light-theme .page-card[data-page="home"] .hero-subtext { color: rgba(29, 10, 53, 0.75) !important; }
+body.light-theme .page-card[data-page="home"] .motto-tag { background: rgba(216, 180, 226, 0.25) !important; border-color: rgba(216, 180, 226, 0.6) !important; color: #1D0A35 !important; }
+body.light-theme .page-card[data-page="home"] footer { border-top-color: rgba(29, 10, 53, 0.1) !important; color: rgba(29, 10, 53, 0.5) !important; }
+body.light-theme .page-card[data-page="home"] footer div:last-child { color: #1D0A35 !important; }
+
+body.light-theme .page-card[data-page="consultation"] { background-color: #F3EBF7 !important; color: #1D0A35 !important; border: 1px solid rgba(216, 180, 226, 0.5) !important; }
+body.light-theme .page-card[data-page="consultation"] .card-tab-header { border-bottom: 1px solid rgba(29, 10, 53, 0.1) !important; }
+body.light-theme .page-card[data-page="consultation"] .tab-index { color: #1D0A35 !important; }
+body.light-theme .page-card[data-page="consultation"] .tab-title { color: rgba(29, 10, 53, 0.7) !important; }
+
+body.light-theme .page-card[data-page="apothecary"] { background-color: #D8B4E2 !important; color: #1D0A35 !important; border: 1px solid rgba(255, 255, 255, 0.5) !important; }
+body.light-theme .page-card[data-page="apothecary"] .card-tab-header { border-bottom: 1px solid rgba(29, 10, 53, 0.15) !important; }
+body.light-theme .page-card[data-page="apothecary"] .tab-index { color: #1D0A35 !important; }
+body.light-theme .page-card[data-page="apothecary"] .tab-title { color: rgba(29, 10, 53, 0.7) !important; }
+
+body.light-theme .page-card[data-page="dispensary"] { background-color: #1D0A35 !important; color: #FFFFFF !important; border: 1px solid rgba(216, 180, 226, 0.3) !important; }
+body.light-theme .page-card[data-page="dispensary"] .card-tab-header { border-bottom: 1px solid rgba(255, 255, 255, 0.1) !important; }
+body.light-theme .page-card[data-page="dispensary"] .tab-index { color: #D8B4E2 !important; }
+body.light-theme .page-card[data-page="dispensary"] .tab-title { color: rgba(255, 255, 255, 0.65) !important; }
+
+/* =========================================================
+   MINIMAL 3-BUTTON DOCK & UNIFIED REMEDY POP-UP
+   ========================================================= */
+.quick-dock {
+  position: fixed;
+  bottom: 22px;
+  right: 22px;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  background: rgba(29, 10, 53, 0.9);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  backdrop-filter: blur(20px) saturate(180%);
+  border: 1.5px solid rgba(216, 180, 226, 0.45);
+  border-radius: 9999px;
+  padding: 4px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+  transition: all 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.quick-dock-items {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 0;
+  opacity: 0;
+  overflow: hidden;
+  pointer-events: none;
+  transition: max-width 0.35s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.22s ease, padding 0.28s ease;
+}
+
+.quick-dock.is-expanded .quick-dock-items {
+  max-width: 160px;
+  opacity: 1;
+  pointer-events: auto;
+  padding-left: 6px;
+  padding-right: 4px;
+}
+
+.dock-item {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: none;
+  background: transparent;
+  color: var(--color-lilac);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  text-decoration: none;
+  transition: background 0.2s ease, color 0.2s ease, transform 0.2s ease;
+}
+
+.dock-item:hover {
+  background: rgba(216, 180, 226, 0.18);
+  color: var(--color-white);
+}
+
+.dock-item.is-active {
+  background: var(--color-lilac);
+  color: var(--color-purple);
+}
+
+.dock-trigger {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  border: none;
+  background: var(--color-deep);
+  color: var(--color-lilac);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: transform 0.25s ease, background 0.25s ease, color 0.25s ease;
+}
+
+.dock-trigger:hover { transform: scale(1.06); }
+.dock-trigger .trigger-icon-close { display: none; }
+.quick-dock.is-expanded .dock-trigger .trigger-icon-open { display: none; }
+.quick-dock.is-expanded .dock-trigger .trigger-icon-close { display: block; }
+
+body.main-app.light-theme .quick-dock {
+  background: rgba(255, 255, 255, 0.94);
+  border-color: rgba(29, 10, 53, 0.22);
+  box-shadow: 0 12px 30px rgba(29, 10, 53, 0.14);
+}
+body.main-app.light-theme .dock-item { color: var(--color-purple); }
+body.main-app.light-theme .dock-item:hover { background: rgba(29, 10, 53, 0.08); }
+body.main-app.light-theme .dock-item.is-active { background: var(--color-purple); color: var(--color-white); }
+body.main-app.light-theme .dock-trigger { background: var(--color-purple); color: var(--color-white); }
+
+/* Unified Remedy Pop-up Card */
+.remedy-popup {
+  position: fixed;
+  bottom: 82px;
+  right: 22px;
+  width: 360px;
+  max-width: calc(100vw - 32px);
+  height: 450px;
+  max-height: calc(100vh - 165px);
+  z-index: 9998;
+  display: flex;
+  flex-direction: column;
+  border-radius: 22px;
+  background: #1D0A35;
+  border: 1px solid rgba(216, 180, 226, 0.32);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
+  color: var(--color-white);
+  opacity: 0;
+  transform: translateY(16px) scale(0.95);
+  pointer-events: none;
+  overflow: hidden;
+  transition: opacity 0.28s ease, transform 0.32s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.remedy-popup.is-open {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  pointer-events: auto;
+}
+
+.remedy-popup-header {
+  padding: 0.95rem 1.1rem;
+  background: rgba(17, 5, 31, 0.55);
+  border-bottom: 1px solid rgba(216, 180, 226, 0.16);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.remedy-avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: rgba(216, 180, 226, 0.14);
+  border: 1px solid rgba(216, 180, 226, 0.25);
+  color: var(--color-lilac);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.remedy-shop-badge {
+  font-family: monospace;
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  padding: 0.22rem 0.55rem;
+  border-radius: 999px;
+  background: rgba(245, 158, 11, 0.16);
+  border: 1px solid rgba(245, 158, 11, 0.4);
+  color: #FBBF24;
+}
+
+.remedy-shop-badge.is-open-hours {
+  background: rgba(34, 197, 94, 0.16);
+  border-color: rgba(34, 197, 94, 0.4);
+  color: #4ADE80;
+}
+
+.remedy-icon-btn {
+  background: rgba(216, 180, 226, 0.12);
+  border: none;
+  color: inherit;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.remedy-messages {
+  flex: 1;
+  padding: 1rem;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  font-size: 0.82rem;
+  line-height: 1.5;
+}
+
+.remedy-msg-label {
+  display: block;
+  font-family: monospace;
+  font-size: 0.6rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--color-lilac);
+  margin-bottom: 0.35rem;
+  opacity: 0.85;
+}
+
+.remedy-msg {
+  padding: 0.75rem 0.95rem;
+  border-radius: 16px;
+  max-width: 88%;
+}
+
+.remedy-msg.bot {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(216, 180, 226, 0.18);
+  align-self: flex-start;
+  border-bottom-left-radius: 4px;
+}
+
+.remedy-msg.user {
+  background: #9333EA;
+  color: #FFFFFF;
+  font-weight: 500;
+  align-self: flex-end;
+  border-bottom-right-radius: 4px;
+}
+
+.remedy-chips {
+  padding: 0.45rem 0.85rem;
+  display: flex;
+  gap: 0.45rem;
+  overflow-x: auto;
+  border-top: 1px solid rgba(216, 180, 226, 0.12);
+  scrollbar-width: none;
+}
+.remedy-chips::-webkit-scrollbar { display: none; }
+
+.remedy-chip {
+  white-space: nowrap;
+  padding: 0.35rem 0.75rem;
+  border-radius: 9999px;
+  border: 1px solid rgba(216, 180, 226, 0.3);
+  background: rgba(216, 180, 226, 0.08);
+  color: var(--color-lilac);
+  font-size: 0.7rem;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.2s ease;
+}
+.remedy-chip:hover {
+  background: rgba(216, 180, 226, 0.2);
+}
+
+.remedy-input-bar {
+  padding: 0.65rem 0.85rem;
+  background: rgba(17, 5, 31, 0.45);
+  border-top: 1px solid rgba(216, 180, 226, 0.16);
+  display: flex;
+  gap: 0.45rem;
+}
+
+.remedy-input-bar input {
+  flex: 1;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(216, 180, 226, 0.22);
+  border-radius: 9999px;
+  padding: 0.52rem 0.9rem;
+  color: inherit;
+  font-family: 'Inter', sans-serif;
+  font-size: 0.8rem;
+  outline: none;
+}
+
+.remedy-input-bar button {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: none;
+  background: var(--color-lilac);
+  color: var(--color-purple);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+/* =========================================================
+   CART DRAWER & WIDGET
+   ========================================================= */
+.cart-widget { position: relative; display: flex; align-items: center; justify-content: center; width: 42px; height: 42px; border-radius: 50%; background: rgba(216, 180, 226, 0.1); border: 1px solid rgba(216, 180, 226, 0.3); margin-right: 0.75rem; cursor: pointer; transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1); }
+.cart-widget:hover { background: var(--color-lilac); border-color: var(--color-lilac); box-shadow: 0 0 14px rgba(216, 180, 226, 0.25); }
+.cart-widget svg { width: 18px; height: 18px; stroke: var(--color-white); transition: stroke 0.4s ease; }
+.cart-widget:hover svg { stroke: var(--color-purple); }
+.cart-badge { position: absolute; top: -4px; right: -4px; background: #EF4444; color: #FFF; font-size: 0.65rem; font-weight: 800; font-family: monospace; width: 18px; height: 18px; border-radius: 50%; display: flex; align-items: center; justify-content: center; box-shadow: 0 2px 5px rgba(0,0,0,0.2); transition: transform 0.2s ease; }
+.cart-badge.pop { transform: scale(1.3); }
+
+body.main-app.light-theme .cart-widget { background: rgba(29, 10, 53, 0.06); border-color: rgba(29, 10, 53, 0.2); }
+body.main-app.light-theme .cart-widget svg { stroke: #1D0A35; }
+
+.cart-drawer { position: fixed; top: 0; right: -100%; width: 100%; max-width: 400px; height: 100%; height: 100dvh; box-sizing: border-box; background: rgba(17, 5, 31, 0.85); -webkit-backdrop-filter: blur(25px) saturate(200%); backdrop-filter: blur(25px) saturate(200%); z-index: 99999; display: flex; flex-direction: column; border-left: 1px solid rgba(216, 180, 226, 0.2); box-shadow: -10px 0 40px rgba(0, 0, 0, 0.5); transition: right 0.5s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.4s ease; }
+.cart-drawer.is-open { right: 0; }
+.cart-drawer-header { padding: 1.5rem; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid rgba(216, 180, 226, 0.15); }
+.close-cart-btn { background: none; border: none; color: var(--color-white); font-size: 2rem; line-height: 1; cursor: pointer; transition: color 0.2s ease; }
+.close-cart-btn:hover { color: var(--color-lilac); }
+.cart-items-container { flex: 1; overflow-y: auto; padding: 1.5rem; display: flex; flex-direction: column; gap: 1rem; }
+.cart-item-row { display: flex; justify-content: space-between; align-items: center; background: rgba(255, 255, 255, 0.05); padding: 1rem; border-radius: 12px; border: 1px solid rgba(216, 180, 226, 0.1); }
+.cart-item-info h5 { font-size: 0.85rem; font-weight: 700; margin-bottom: 0.2rem; }
+.cart-item-info p { font-size: 0.75rem; color: rgba(255, 255, 255, 0.6); }
+.cart-drawer-footer { padding: 1.5rem; border-top: 1px solid rgba(216, 180, 226, 0.15); background: rgba(0, 0, 0, 0.2); }
+.cart-total-row { display: flex; justify-content: space-between; font-size: 1.1rem; text-transform: uppercase; letter-spacing: 0.05em; }
+
+body.main-app.light-theme .cart-drawer { background: rgba(247, 243, 250, 0.85); border-left-color: rgba(29, 10, 53, 0.15); box-shadow: -10px 0 40px rgba(29, 10, 53, 0.1); }
+body.main-app.light-theme .close-cart-btn { color: var(--color-purple); }
+body.main-app.light-theme .cart-item-row { background: #FFFFFF; border-color: rgba(29, 10, 53, 0.1); }
+body.main-app.light-theme .cart-item-info p { color: rgba(29, 10, 53, 0.6); }
+body.main-app.light-theme .cart-drawer-footer { background: rgba(255, 255, 255, 0.5); border-top-color: rgba(29, 10, 53, 0.15); }
+
+/* Modals & Delete Button */
+.remove-item-btn { background: none; border: none; color: #EF4444; font-size: 1.4rem; cursor: pointer; line-height: 1; padding-left: 0.8rem; transition: transform 0.2s ease; }
+.remove-item-btn:hover { transform: scale(1.2); }
+.modal-overlay { display: none; position: fixed; inset: 0; background: rgba(17, 5, 31, 0.75); backdrop-filter: blur(8px); align-items: center; justify-content: center; z-index: 999999; padding: 1rem; opacity: 0; transition: opacity 0.3s ease; }
+.modal-overlay.show { display: flex; opacity: 1; }
+.modal-box { background: #FFFFFF; padding: 2rem; border-radius: 20px; box-shadow: 0 20px 40px rgba(0, 0, 0, 0.35); transform: translateY(20px); transition: transform 0.3s ease; }
+.modal-overlay.show .modal-box { transform: translateY(0); }
+body.main-app.light-theme .modal-box { background: #F3EBF7; }
+
+/* =========================================================
+   MOBILE RESPONSIVENESS & GAP FIXES
+   ========================================================= */
+@media (max-width: 600px) {
+  .site-header { padding: 0.8rem 1rem !important; flex-wrap: nowrap !important; height: auto !important; }
+  .brand-logo { height: 44px !important; margin-right: auto; }
+  .header-search-wrap { display: none !important; }
+  .mobile-only { display: flex !important; }
   
-  closeSearchUI();
-};
+  .nav-actions { gap: 0.4rem; display: flex; align-items: center; }
+  .cart-widget, .btn-icon-toggle { width: 38px; height: 38px; margin: 0; }
+  
+  .deck-stage { padding-top: 75px !important; }
+  .home-content { padding: 1.5rem; }
+}
 
-if (desktopSearchInput) desktopSearchInput.addEventListener('input', (e) => handleLiveSearch(e.target.value));
-if (mobileSearchInput) mobileSearchInput.addEventListener('input', (e) => handleLiveSearch(e.target.value));
-if (closeSearchBtn) closeSearchBtn.addEventListener('click', closeSearchUI);
+/* ==========================================
+   GLOBAL SEARCH OVERLAY
+   ========================================== */
+.search-overlay {
+  position: absolute;
+  top: 80px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 90%;
+  max-width: 600px;
+  background: #FFFFFF;
+  border-radius: 18px;
+  box-shadow: 0 15px 40px rgba(29, 10, 53, 0.15);
+  border: 1px solid rgba(216, 180, 226, 0.4);
+  z-index: 9999;
+  max-height: 450px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
 
-document.addEventListener('click', (e) => {
-  if (!e.target.closest('#search-overlay') && 
-      !e.target.closest('.header-search-wrap') && 
-      !e.target.closest('.mobile-search-panel') && 
-      !e.target.closest('#mobile-search-toggle')) {
-    closeSearchUI();
+body:not(.light-theme) .search-overlay {
+  background: #1D0A35;
+  border-color: rgba(255, 255, 255, 0.1);
+  box-shadow: 0 15px 40px rgba(0, 0, 0, 0.3);
+}
+
+.search-overlay-header {
+  padding: 1rem 1.5rem;
+  border-bottom: 1px solid rgba(216, 180, 226, 0.3);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.search-results-list {
+  padding: 0.5rem;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.search-result-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 1rem;
+  border-radius: 12px;
+  transition: background-color 0.2s ease;
+}
+
+.search-result-item:hover {
+  background-color: rgba(216, 180, 226, 0.15);
+}
+
+body:not(.light-theme) .search-result-item:hover {
+  background-color: rgba(255, 255, 255, 0.05);
+}
+
+.search-result-info h4 { margin: 0.2rem 0; font-size: 1rem; font-weight: 800; }
+.search-result-info p { margin: 0; font-size: 0.8rem; color: #666; }
+.search-result-action { display: flex; align-items: center; gap: 1rem; }
+
+@media (max-width: 600px) {
+  .search-overlay {
+    top: 135px;
   }
-});
-
-window.addEventListener('message', (e) => {
-  if (e.data && e.data.type === 'CLOSE_SEARCH') {
-    closeSearchUI();
-  }
-});
-
-// ==========================================
-// MINIMAL 3-BUTTON DOCK & UNIFIED REMEDY POP-UP
-// ==========================================
-document.addEventListener('DOMContentLoaded', () => {
-  const quickDock = document.getElementById('quick-dock');
-  const dockMainTrigger = document.getElementById('dock-main-trigger');
-  const remedyDockBtn = document.getElementById('remedy-dock-btn');
-  const remedyPopup = document.getElementById('remedy-popup');
-  const remedyMinimizeBtn = document.getElementById('remedy-minimize-btn');
-  const remedyForm = document.getElementById('remedy-form');
-  const remedyInput = document.getElementById('remedy-input');
-  const remedyMessages = document.getElementById('remedy-messages');
-  const remedyChips = document.querySelectorAll('.remedy-chip');
-  const shopBadge = document.getElementById('remedy-shop-badge');
-  const modeSubtitle = document.getElementById('remedy-mode-subtitle');
-
-  // Remembers if Remedy was open when the dock X button minimized/collapsed everything
-  let wasRemedyOpenBeforeCollapse = false;
-
-  // Auto-detect Uyo branch hours (8:00 AM - 9:00 PM)
-  function updatePharmacyStatus() {
-    if (!shopBadge) return;
-    const hour = new Date().getHours();
-    const isOpen = hour >= 8 && hour < 21;
-    shopBadge.textContent = isOpen ? 'SHOP OPEN' : 'SHOP CLOSED';
-    shopBadge.classList.toggle('is-open-hours', isOpen);
-    if (modeSubtitle) {
-      modeSubtitle.textContent = isOpen
-        ? 'Live Inventory & Pharmacist Desk'
-        : 'After-Hours Care & Morning Reservation';
-    }
-  }
-  updatePharmacyStatus();
-
-  function setRemedyOpen(shouldOpen) {
-    if (!remedyPopup) return;
-    remedyPopup.classList.toggle('is-open', shouldOpen);
-    remedyPopup.setAttribute('aria-hidden', String(!shouldOpen));
-    if (remedyDockBtn) remedyDockBtn.classList.toggle('is-active', shouldOpen);
-    if (shouldOpen) {
-      if (remedyMessages) remedyMessages.scrollTop = remedyMessages.scrollHeight;
-      if (remedyInput) setTimeout(() => remedyInput.focus(), 150);
-    }
-  }
-
-  function toggleRemedyPopup(forceState) {
-    if (!remedyPopup) return;
-    const shouldOpen = typeof forceState === 'boolean'
-      ? forceState
-      : !remedyPopup.classList.contains('is-open');
-    setRemedyOpen(shouldOpen);
-    if (!shouldOpen) {
-      wasRemedyOpenBeforeCollapse = false;
-    }
-  }
-
-  if (dockMainTrigger && quickDock) {
-    dockMainTrigger.addEventListener('click', (e) => {
-      e.stopPropagation();
-      const isCurrentlyExpanded = quickDock.classList.contains('is-expanded');
-
-      if (isCurrentlyExpanded) {
-        // Clicking X: minimize Remedy if open, save state, and collapse dock
-        const isRemedyOpen = remedyPopup?.classList.contains('is-open') || false;
-        wasRemedyOpenBeforeCollapse = isRemedyOpen;
-        if (isRemedyOpen) {
-          setRemedyOpen(false);
-        }
-        quickDock.classList.remove('is-expanded');
-      } else {
-        // Re-opening dock: restore Remedy if it was open before X was clicked
-        quickDock.classList.add('is-expanded');
-        if (wasRemedyOpenBeforeCollapse) {
-          setRemedyOpen(true);
-          wasRemedyOpenBeforeCollapse = false;
-        }
-      }
-    });
-  }
-
-  // Clicking the Remedy spark icon inside the expanded dock toggles it directly
-  if (remedyDockBtn) {
-    remedyDockBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      toggleRemedyPopup();
-    });
-  }
-
-  // Clicking the "-" minimize button in the Remedy header minimizes Remedy while keeping dock expanded
-  if (remedyMinimizeBtn) {
-    remedyMinimizeBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      wasRemedyOpenBeforeCollapse = false;
-      setRemedyOpen(false);
-    });
-  }
-
-  // Clicking outside minimizes & collapses while preserving state for next reopen
-  document.addEventListener('click', (e) => {
-    if (quickDock && !e.target.closest('#quick-dock') && !e.target.closest('#remedy-popup')) {
-      const isRemedyOpen = remedyPopup?.classList.contains('is-open') || false;
-      if (isRemedyOpen) {
-        wasRemedyOpenBeforeCollapse = true;
-        setRemedyOpen(false);
-      }
-      quickDock.classList.remove('is-expanded');
-    }
-  });
-
-  async function sendRemedyMessage(text) {
-    if (!text || !remedyMessages) return;
-
-    const userBubble = document.createElement('div');
-    userBubble.className = 'remedy-msg user';
-    userBubble.textContent = text;
-    remedyMessages.appendChild(userBubble);
-    remedyMessages.scrollTop = remedyMessages.scrollHeight;
-
-    const botBubble = document.createElement('div');
-    botBubble.className = 'remedy-msg bot';
-    botBubble.innerHTML = '<span class="remedy-msg-label">REMEDY ASSISTANT</span>Checking One Stop Pharmacy...';
-    remedyMessages.appendChild(botBubble);
-    remedyMessages.scrollTop = remedyMessages.scrollHeight;
-
-    try {
-      const res = await fetch(`${API_BASE}/api/remedy`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: text })
-      });
-      if (res.ok) {
-        const data = await res.json();
-        botBubble.innerHTML = `<span class="remedy-msg-label">REMEDY ASSISTANT</span>${data.reply || data.message}`;
-        remedyMessages.scrollTop = remedyMessages.scrollHeight;
-        return;
-      }
-    } catch (_) {
-      // Fallback when static site runs standalone
-    }
-
-    const lower = text.toLowerCase();
-    setTimeout(() => {
-      if (lower.includes('amoxil') || lower.includes('amoxicillin') || lower.includes('stock')) {
-        botBubble.innerHTML = '<span class="remedy-msg-label">INVENTORY &bull; UYO</span><strong>Amoxicillin 500mg</strong> is carried at our Uyo dispensary (prescription required). You can upload your prescription or reserve it for pickup in the <strong>Prescriptions</strong> tab.';
-      } else if (lower.includes('headache') || lower.includes('migraine') || lower.includes('fever') || lower.includes('remedy')) {
-        botBubble.innerHTML = '<span class="remedy-msg-label">HOME CARE GUIDANCE</span>Rest in a cool, dim room, hydrate steadily with water, and apply a cool compress to your forehead. Avoid taking multiple pain relievers together—tap the phone icon in the dock to speak with our on-call pharmacist.';
-      } else if (lower.includes('branch') || lower.includes('location') || lower.includes('uyo') || lower.includes('where')) {
-        botBubble.innerHTML = '<span class="remedy-msg-label">UYO BRANCHES</span>Our primary dispensary serves Uyo with same-day doorstep delivery and counter pickup (8:00 AM – 9:00 PM).';
-      } else {
-        botBubble.innerHTML = '<span class="remedy-msg-label">REMEDY ASSISTANT</span>I can help check medication stock, queue a prescription refill, or connect you directly to our Uyo pharmacist desk.';
-      }
-      remedyMessages.scrollTop = remedyMessages.scrollHeight;
-    }, 350);
-  }
-
-  remedyChips.forEach(chip => {
-    chip.addEventListener('click', () => {
-      const prompt = chip.getAttribute('data-prompt');
-      if (prompt) sendRemedyMessage(prompt);
-    });
-  });
-
-  if (remedyForm && remedyInput) {
-    remedyForm.addEventListener('submit', (e) => {
-      e.preventDefault();
-      const text = remedyInput.value.trim();
-      if (!text) return;
-      remedyInput.value = '';
-      sendRemedyMessage(text);
-    });
-  }
-});
+}

@@ -219,22 +219,26 @@
     </div>
     <div id="cart-items-container" class="cart-items-container"></div>
     <div class="cart-drawer-footer">
-      <div style="display: flex; flex-direction: column; gap: 0.45rem; margin-bottom: 0.75rem;">
-        <input type="text" id="checkout-name" placeholder="Full Name" style="padding: 0.55rem 0.75rem; border-radius: 10px; border: 1px solid rgba(29,10,53,0.2); font-size: 0.82rem; font-family: inherit;" />
-        <input type="tel" id="checkout-phone" placeholder="Phone / WhatsApp (e.g. 0803...)" style="padding: 0.55rem 0.75rem; border-radius: 10px; border: 1px solid rgba(29,10,53,0.2); font-size: 0.82rem; font-family: inherit;" />
-        <select id="checkout-zone" style="padding: 0.55rem 0.75rem; border-radius: 10px; border: 1px solid rgba(29,10,53,0.2); font-size: 0.8rem; font-family: inherit;">
+      <!-- Hidden by default until user clicks "Place Order" -->
+      <div id="checkout-form-step" style="display: none; flex-direction: column; gap: 0.45rem; margin-bottom: 0.85rem;">
+        <p style="font-size: 0.7rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.08em; color: #D8B4E2; margin-bottom: 0.25rem;">
+          Delivery Details (Uyo)
+        </p>
+        <input type="text" id="checkout-name" placeholder="Full Name" style="width: 100%; padding: 0.55rem 0.75rem; border-radius: 10px; border: 1px solid rgba(29,10,53,0.2); font-size: 0.82rem; font-family: inherit;" />
+        <input type="tel" id="checkout-phone" placeholder="Phone / WhatsApp (e.g. 0803...)" style="width: 100%; padding: 0.55rem 0.75rem; border-radius: 10px; border: 1px solid rgba(29,10,53,0.2); font-size: 0.82rem; font-family: inherit;" />
+        <select id="checkout-zone" style="width: 100%; padding: 0.55rem 0.75rem; border-radius: 10px; border: 1px solid rgba(29,10,53,0.2); font-size: 0.8rem; font-family: inherit;">
           <option value="Zone A — Ewet Housing / Shelter Afrique / Oron Rd" data-fee="1000">Zone A: Ewet Housing / Oron Rd (+₦1,000)</option>
           <option value="Zone B — Ikot Ekpene Rd / Uniuyo / Nwaniba / Abak Rd" data-fee="1500">Zone B: Ikot Ekpene Rd / Uniuyo (+₦1,500)</option>
           <option value="Zone C — Outskirts (Ibesikpo / Mbiabong / Airport Rd)" data-fee="2000">Zone C: Outskirts / Airport Rd (+₦2,000)</option>
           <option value="Store Pickup — OneStop Pharmacy Uyo" data-fee="0">Store Pickup in Uyo (Free)</option>
         </select>
-        <input type="text" id="checkout-address" placeholder="Street Address / Landmark in Uyo" style="padding: 0.55rem 0.75rem; border-radius: 10px; border: 1px solid rgba(29,10,53,0.2); font-size: 0.82rem; font-family: inherit;" />
+        <input type="text" id="checkout-address" placeholder="Street Address / Landmark in Uyo" style="width: 100%; padding: 0.55rem 0.75rem; border-radius: 10px; border: 1px solid rgba(29,10,53,0.2); font-size: 0.82rem; font-family: inherit;" />
       </div>
       <div class="cart-total-row">
         <span>Total (incl. Delivery)</span>
         <span id="cart-total-price" style="font-weight: 800;">₦0.00</span>
       </div>
-      <button id="checkout-btn" class="btn-pill btn-primary" style="width: 100%; margin-top: 0.8rem;">Place Order</button>
+      <button id="checkout-btn" type="button" class="btn-pill btn-primary" style="width: 100%; margin-top: 0.8rem;">Place Order</button>
     </div>
   </div>
 

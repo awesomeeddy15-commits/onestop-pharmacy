@@ -36,7 +36,7 @@ document.addEventListener('DOMContentLoaded', () => {
     cards.forEach(card => card.classList.remove('is-selected'));
     targetCard.classList.add('is-selected');
     closeDeck();
-    
+
     const pageId = targetCard.getAttribute('data-page');
     if (pageId) window.location.hash = pageId;
 
@@ -84,7 +84,6 @@ document.addEventListener('DOMContentLoaded', () => {
     else if (e.data.type === 'OPEN_STACK') openDeck();
   });
 
-  // Make the logo navigate back to home
   const logoWrap = document.querySelector('.logo-wrap');
   if (logoWrap) {
     logoWrap.addEventListener('click', () => {
@@ -99,11 +98,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function setTheme(theme) {
     const isLight = (theme === 'light');
-    if (isLight) {
-      document.body.classList.add('light-theme');
-    } else {
-      document.body.classList.remove('light-theme');
-    }
+    document.body.classList.toggle('light-theme', isLight);
 
     if (sunIcon) sunIcon.style.display = isLight ? 'none' : 'block';
     if (moonIcon) moonIcon.style.display = isLight ? 'block' : 'none';
@@ -111,15 +106,10 @@ document.addEventListener('DOMContentLoaded', () => {
     document.querySelectorAll('.card-frame').forEach(frame => {
       try {
         if (frame.contentDocument) {
-          if (isLight) {
-            frame.contentDocument.body.classList.add('light-theme');
-            frame.contentDocument.documentElement.classList.add('light-theme');
-          } else {
-            frame.contentDocument.body.classList.remove('light-theme');
-            frame.contentDocument.documentElement.classList.remove('light-theme');
-          }
+          frame.contentDocument.body.classList.toggle('light-theme', isLight);
+          frame.contentDocument.documentElement.classList.toggle('light-theme', isLight);
         }
-      } catch(err) {} 
+      } catch (err) {}
       if (frame.contentWindow) {
         frame.contentWindow.postMessage({ type: 'THEME_CHANGE', theme: theme }, '*');
       }
@@ -157,25 +147,21 @@ document.addEventListener('DOMContentLoaded', () => {
   const cartItemsContainer = document.getElementById('cart-items-container');
   const cartTotalPrice = document.getElementById('cart-total-price');
 
+  const checkoutFormStep = document.getElementById('checkout-form-step');
   const checkoutZoneSelect = document.getElementById('checkout-zone');
   const checkoutBtn = document.getElementById('checkout-btn');
   const checkoutModal = document.getElementById('checkout-modal');
   const closeCheckoutModal = document.getElementById('close-checkout-modal');
 
-  // Keep "Place Order" button visible; reveal delivery form only after clicking it
-  const checkoutFormWrapper =
-    document.getElementById('checkout-form-step') ||
-    document.getElementById('checkout-name')?.closest('form') ||
-    document.getElementById('checkout-name')?.parentElement?.parentElement;
-
   let isCheckoutFormVisible = false;
 
   function resetCheckoutStep() {
     isCheckoutFormVisible = false;
-    if (checkoutFormWrapper) checkoutFormWrapper.style.display = 'none';
+    if (checkoutFormStep) checkoutFormStep.style.display = 'none';
     if (checkoutBtn) {
       checkoutBtn.style.display = 'block';
       checkoutBtn.textContent = 'Place Order';
+      checkoutBtn.disabled = false;
     }
   }
 
@@ -183,18 +169,20 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function renderCart() {
     if (!cartItemsContainer) return;
-    
+
     const totalItems = cart.reduce((sum, item) => sum + item.quantity, 0);
     const subtotalValue = cart.reduce((sum, item) => sum + (item.price * item.quantity), 0);
     const selectedOption = checkoutZoneSelect?.options[checkoutZoneSelect.selectedIndex];
     const deliveryFee = totalItems > 0 ? Number(selectedOption?.getAttribute('data-fee') || 0) : 0;
     const totalValue = subtotalValue + deliveryFee;
-    
-    if (totalItems > 0) {
-      cartBadge.textContent = totalItems;
-      cartBadge.style.display = 'flex';
-    } else {
-      cartBadge.style.display = 'none';
+
+    if (cartBadge) {
+      if (totalItems > 0) {
+        cartBadge.textContent = totalItems;
+        cartBadge.style.display = 'flex';
+      } else {
+        cartBadge.style.display = 'none';
+      }
     }
 
     cartItemsContainer.innerHTML = '';
@@ -205,9 +193,9 @@ document.addEventListener('DOMContentLoaded', () => {
       cart.forEach((item, index) => {
         const row = document.createElement('div');
         row.className = 'cart-item-row';
-        
+
         const formattedPrice = (item.price * item.quantity).toLocaleString('en-NG', {
-          minimumFractionDigits: 2, 
+          minimumFractionDigits: 2,
           maximumFractionDigits: 2
         });
 
@@ -235,11 +223,8 @@ document.addEventListener('DOMContentLoaded', () => {
       document.querySelectorAll('.minus-btn').forEach(btn => {
         btn.addEventListener('click', (e) => {
           const idx = e.target.getAttribute('data-index');
-          if (cart[idx].quantity > 1) {
-            cart[idx].quantity -= 1;
-          } else {
-            cart.splice(idx, 1);
-          }
+          if (cart[idx].quantity > 1) cart[idx].quantity -= 1;
+          else cart.splice(idx, 1);
           localStorage.setItem('onestop_cart', JSON.stringify(cart));
           renderCart();
         });
@@ -263,10 +248,10 @@ document.addEventListener('DOMContentLoaded', () => {
         });
       });
     }
-    
+
     if (cartTotalPrice) {
       cartTotalPrice.textContent = `₦${totalValue.toLocaleString('en-NG', {
-        minimumFractionDigits: 2, 
+        minimumFractionDigits: 2,
         maximumFractionDigits: 2
       })}`;
     }
@@ -281,10 +266,12 @@ document.addEventListener('DOMContentLoaded', () => {
       const existingItem = cart.find(i => i.id === incomingItem.id || i.name === incomingItem.name);
       if (existingItem) existingItem.quantity += 1;
       else cart.push({ ...incomingItem, quantity: 1 });
-      
+
       localStorage.setItem('onestop_cart', JSON.stringify(cart));
-      cartBadge.classList.add('pop');
-      setTimeout(() => cartBadge.classList.remove('pop'), 200);
+      if (cartBadge) {
+        cartBadge.classList.add('pop');
+        setTimeout(() => cartBadge.classList.remove('pop'), 200);
+      }
       renderCart();
     }
   });
@@ -299,18 +286,21 @@ document.addEventListener('DOMContentLoaded', () => {
 
   if (checkoutBtn) {
     checkoutBtn.addEventListener('click', async () => {
-      if (cart.length === 0) return;
+      if (cart.length === 0) {
+        alert('Your bag is currently empty. Add an item from the Wellness Store first.');
+        return;
+      }
 
-      // Step 1: First click on "Place Order" reveals the delivery form
-      if (!isCheckoutFormVisible && checkoutFormWrapper) {
-        checkoutFormWrapper.style.display = 'block';
-        checkoutFormWrapper.scrollIntoView({ behavior: 'smooth', block: 'end' });
+      // Step 1: Reveal delivery form when user clicks "Place Order"
+      if (!isCheckoutFormVisible && checkoutFormStep) {
+        checkoutFormStep.style.display = 'flex';
+        checkoutFormStep.scrollIntoView({ behavior: 'smooth', block: 'end' });
         isCheckoutFormVisible = true;
         checkoutBtn.textContent = 'Confirm Order';
         return;
       }
 
-      // Step 2: Form is visible — validate and submit to Vercel
+      // Step 2: Validate and submit order to Vercel
       const customerName = document.getElementById('checkout-name')?.value.trim();
       const customerPhone = document.getElementById('checkout-phone')?.value.trim();
       const deliveryZone = checkoutZoneSelect?.value || 'Zone A — Ewet Housing / Shelter Afrique / Oron Rd';
@@ -360,7 +350,7 @@ document.addEventListener('DOMContentLoaded', () => {
         checkoutModal.classList.add('show');
         resetCheckoutStep();
       } catch (err) {
-        alert(err.message || 'Could not submit order. Please ensure the backend server is running.');
+        alert(err.message || 'Could not submit order. Please try again.');
       } finally {
         checkoutBtn.disabled = false;
         checkoutBtn.textContent = isCheckoutFormVisible ? 'Confirm Order' : 'Place Order';
@@ -391,8 +381,7 @@ document.addEventListener('DOMContentLoaded', () => {
   if (mobileSearchInput) {
     mobileSearchInput.addEventListener('input', (e) => {
       const query = e.target.value.toLowerCase();
-      const iframes = document.querySelectorAll('.card-frame');
-      iframes.forEach(iframe => {
+      document.querySelectorAll('.card-frame').forEach(iframe => {
         if (iframe.contentWindow) {
           iframe.contentWindow.postMessage({ type: 'SEARCH', query: query }, '*');
         }
@@ -441,7 +430,7 @@ const closeSearchBtn = document.getElementById('close-search-btn');
 
 function closeSearchUI() {
   if (searchOverlay) searchOverlay.style.display = 'none';
-  
+
   if (desktopSearchInput) {
     desktopSearchInput.value = '';
     desktopSearchInput.blur();
@@ -450,29 +439,29 @@ function closeSearchUI() {
     if (desktopWrap) desktopWrap.classList.remove('active', 'show', 'open', 'is-open');
     if (desktopBox) desktopBox.classList.remove('active', 'show', 'open', 'is-open');
   }
-  
+
   if (mobileSearchInput) {
     mobileSearchInput.value = '';
     mobileSearchInput.blur();
   }
-  
+
   const mobilePanel = document.getElementById('mobile-search-panel');
   if (mobilePanel) {
-    mobilePanel.classList.remove('show', 'active', 'open', 'is-open'); 
-    mobilePanel.style.display = ''; 
+    mobilePanel.classList.remove('show', 'active', 'open', 'is-open');
+    mobilePanel.style.display = '';
   }
 }
 
 function handleLiveSearch(query) {
   const q = query.toLowerCase().trim();
-  
+
   if (q.length === 0) {
     searchOverlay.style.display = 'none';
     return;
   }
 
-  const results = searchIndex.filter(item => 
-    item.name.toLowerCase().includes(q) || 
+  const results = searchIndex.filter(item =>
+    item.name.toLowerCase().includes(q) ||
     item.category.toLowerCase().includes(q) ||
     item.desc.toLowerCase().includes(q)
   );
@@ -489,8 +478,8 @@ function handleLiveSearch(query) {
               <p style="margin: 0; font-size: 0.8rem; color: #666;">${item.desc}</p>
             </div>
             <div class="search-result-action">
-              <span style="font-weight: 800; font-size: 1rem;">₦${item.price.toLocaleString('en-NG', {minimumFractionDigits: 2, maximumFractionDigits: 2})}</span>
-              <button class="btn-pill btn-primary" style="padding: 0.4rem 0.9rem; font-size: 0.7rem; border-radius: 999px;" 
+              <span style="font-weight: 800; font-size: 1rem;">₦${item.price.toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+              <button class="btn-pill btn-primary" style="padding: 0.4rem 0.9rem; font-size: 0.7rem; border-radius: 999px;"
                       onclick="event.stopPropagation(); addFromSearch('${item.id}', '${safeName}', ${item.price}, ${Boolean(item.is_prescription_only)}, this)">
                 ADD
               </button>
@@ -523,11 +512,11 @@ function handleLiveSearch(query) {
         </button>
       </div>`;
   }
-  
+
   searchOverlay.style.display = 'flex';
 }
 
-window.addFromSearch = function(id, name, price, isPrescriptionOnly, btnEl) {
+window.addFromSearch = function (id, name, price, isPrescriptionOnly, btnEl) {
   btnEl.innerText = '✓ ADDED';
   btnEl.style.background = '#22C55E';
   btnEl.style.color = '#FFF';
@@ -540,7 +529,7 @@ window.addFromSearch = function(id, name, price, isPrescriptionOnly, btnEl) {
   setTimeout(() => closeSearchUI(), 800);
 };
 
-window.navFromSearch = function(targetPage, itemName = null) {
+window.navFromSearch = function (targetPage, itemName = null) {
   if (window.navigateTo) window.navigateTo(targetPage);
 
   if (itemName) {
@@ -552,7 +541,7 @@ window.navFromSearch = function(targetPage, itemName = null) {
       }
     }, 300);
   }
-  
+
   closeSearchUI();
 };
 
@@ -561,9 +550,9 @@ if (mobileSearchInput) mobileSearchInput.addEventListener('input', (e) => handle
 if (closeSearchBtn) closeSearchBtn.addEventListener('click', closeSearchUI);
 
 document.addEventListener('click', (e) => {
-  if (!e.target.closest('#search-overlay') && 
-      !e.target.closest('.header-search-wrap') && 
-      !e.target.closest('.mobile-search-panel') && 
+  if (!e.target.closest('#search-overlay') &&
+      !e.target.closest('.header-search-wrap') &&
+      !e.target.closest('.mobile-search-panel') &&
       !e.target.closest('#mobile-search-toggle')) {
     closeSearchUI();
   }
@@ -591,10 +580,8 @@ document.addEventListener('DOMContentLoaded', () => {
   const shopBadge = document.getElementById('remedy-shop-badge');
   const modeSubtitle = document.getElementById('remedy-mode-subtitle');
 
-  // Remembers if Remedy was open when the dock X button minimized/collapsed everything
   let wasRemedyOpenBeforeCollapse = false;
 
-  // Auto-detect Uyo branch hours (8:00 AM - 9:00 PM)
   function updatePharmacyStatus() {
     if (!shopBadge) return;
     const hour = new Date().getHours();
@@ -626,9 +613,7 @@ document.addEventListener('DOMContentLoaded', () => {
       ? forceState
       : !remedyPopup.classList.contains('is-open');
     setRemedyOpen(shouldOpen);
-    if (!shouldOpen) {
-      wasRemedyOpenBeforeCollapse = false;
-    }
+    if (!shouldOpen) wasRemedyOpenBeforeCollapse = false;
   }
 
   if (dockMainTrigger && quickDock) {
@@ -637,15 +622,11 @@ document.addEventListener('DOMContentLoaded', () => {
       const isCurrentlyExpanded = quickDock.classList.contains('is-expanded');
 
       if (isCurrentlyExpanded) {
-        // Clicking X: minimize Remedy if open, save state, and collapse dock
         const isRemedyOpen = remedyPopup?.classList.contains('is-open') || false;
         wasRemedyOpenBeforeCollapse = isRemedyOpen;
-        if (isRemedyOpen) {
-          setRemedyOpen(false);
-        }
+        if (isRemedyOpen) setRemedyOpen(false);
         quickDock.classList.remove('is-expanded');
       } else {
-        // Re-opening dock: restore Remedy if it was open before X was clicked
         quickDock.classList.add('is-expanded');
         if (wasRemedyOpenBeforeCollapse) {
           setRemedyOpen(true);
@@ -655,7 +636,6 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
-  // Clicking the Remedy spark icon inside the expanded dock toggles it directly
   if (remedyDockBtn) {
     remedyDockBtn.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -663,7 +643,6 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
-  // Clicking the "-" minimize button in the Remedy header minimizes Remedy while keeping dock expanded
   if (remedyMinimizeBtn) {
     remedyMinimizeBtn.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -672,7 +651,6 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
-  // Clicking outside minimizes & collapses while preserving state for next reopen
   document.addEventListener('click', (e) => {
     if (quickDock && !e.target.closest('#quick-dock') && !e.target.closest('#remedy-popup')) {
       const isRemedyOpen = remedyPopup?.classList.contains('is-open') || false;
@@ -711,9 +689,7 @@ document.addEventListener('DOMContentLoaded', () => {
         remedyMessages.scrollTop = remedyMessages.scrollHeight;
         return;
       }
-    } catch (_) {
-      // Fallback when static site runs standalone
-    }
+    } catch (_) {}
 
     const lower = text.toLowerCase();
     setTimeout(() => {
